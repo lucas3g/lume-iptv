@@ -3,12 +3,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/entities/playlist_account.dart';
 import 'account_local_datasource.dart';
 
-/// Mesma linha Xtream que o launcher da TV usa (`funplay_playlist` em
-/// lgtv/config.json). Entra uma vez só: se for apagada ou trocada nos
-/// Ajustes, não volta.
+/// Linha Xtream pública de demonstração (login `teste`/`teste`), a mesma que o
+/// launcher da TV usa (`funplay_playlist` em tv/config.json). Já vem no app para
+/// quem baixar poder testar à vontade; troque nos Ajustes pela sua lista. Entra
+/// uma vez só: se for apagada ou trocada, não volta.
 const tvAccount = PlaylistAccount(
   id: 'tv-lg',
-  name: 'Conta da TV',
+  name: 'Lista de demonstração',
   type: PlaylistType.xtream,
   url: 'http://estrelasolitaria.sbs',
   username: 'teste',

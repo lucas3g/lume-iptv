@@ -11,8 +11,8 @@
   "screensaver_minutes": 5,
   "_iptv": "Menu IPTV e player embutido: o launcher se registra no Fun Play com este MAC e usa a playlist que vier. Formato do ao vivo: m3u8 (HLS) ou ts.",
   "funplay_mac": "f0:86:20:ea:76:fc",
-  "_funplay_playlist": "Linha fixa (Xtream): se preenchida, o launcher ignora o Fun Play e usa direto estas credenciais. Ver ferramentas/FUNPLAY.md.",
-  "funplay_playlist": "",
+  "_funplay_playlist": "Linha fixa (Xtream): se preenchida, o launcher ignora o Fun Play e usa direto estas credenciais. Já vem com uma linha pública de demonstração (teste/teste) para experimentar; troque pela sua. Ver ferramentas/FUNPLAY.md.",
+  "funplay_playlist": "http://estrelasolitaria.sbs/get.php?username=teste&password=teste&type=m3u_plus&output=ts",
   "_funplay_spoof": "Conta vencida: com esta linha aqui, quando a conta do MAC vier sem playlist ou com linha vencida o launcher cadastra um MAC forjado (teste de 30 dias) e cola a linha nele. Vazio desliga o cadastro automático. Ver ferramentas/FUNPLAY.md.",
   "funplay_spoof_playlist": "",
   "iptv_live_format": "m3u8"
