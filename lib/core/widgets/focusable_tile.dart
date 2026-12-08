@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_motion.dart';
 
-/// Item navegável por teclado/controle: foco = fundo branco e texto escuro,
-/// como no app original. Enter/Espaço ativam; seleção mostra borda branca.
+/// Item navegável por teclado/controle. Foco ou mouse por cima = anel damasco,
+/// fundo um pouco mais claro e leve ampliação com mola; [selected] = anel
+/// damasco mais fraco. Enter/Espaço ativam.
 class FocusableTile extends StatefulWidget {
   const FocusableTile({
     super.key,
@@ -15,8 +17,9 @@ class FocusableTile extends StatefulWidget {
     this.autofocus = false,
     this.focusNode,
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-    this.borderRadius = 10,
+    this.borderRadius = 12,
     this.color = AppColors.surface,
+    this.foreground = AppColors.text,
     this.focusScale = 1.0,
     this.onFocusChange,
   });
@@ -30,6 +33,9 @@ class FocusableTile extends StatefulWidget {
   final EdgeInsetsGeometry padding;
   final double borderRadius;
   final Color color;
+
+  /// Cor do texto e dos ícones dentro do item.
+  final Color foreground;
   final double focusScale;
   final ValueChanged<bool>? onFocusChange;
 
@@ -40,14 +46,26 @@ class FocusableTile extends StatefulWidget {
 class _FocusableTileState extends State<FocusableTile> {
   bool _focused = false;
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final highlighted = _focused || _hovered;
+    final reduced = AppMotion.reduced(context);
+    final ring = _focused
+        ? AppColors.focus
+        : widget.selected
+            ? AppColors.accent.withValues(alpha: 0.55)
+            : _hovered
+                ? AppColors.text.withValues(alpha: 0.14)
+                : (widget.color.a == 0 ? Colors.transparent : AppColors.border);
+    final base = widget.color;
+    final fill = highlighted && base.a > 0 ? Color.lerp(base, AppColors.text, 0.06)! : base;
+    final scale = _pressed ? 0.97 : (_focused ? widget.focusScale : 1.0);
     return FocusableActionDetector(
       focusNode: widget.focusNode,
       autofocus: widget.autofocus,
-      mouseCursor: SystemMouseCursors.click,
+      mouseCursor: widget.onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
       shortcuts: const {
         SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
       },
@@ -63,7 +81,8 @@ class _FocusableTileState extends State<FocusableTile> {
           Scrollable.ensureVisible(
             context,
             alignment: 0.5,
-            duration: const Duration(milliseconds: 120),
+            duration: reduced ? Duration.zero : const Duration(milliseconds: 260),
+            curve: AppMotion.emphasized,
           );
         }
         widget.onFocusChange?.call(v);
@@ -71,28 +90,26 @@ class _FocusableTileState extends State<FocusableTile> {
       child: GestureDetector(
         onTap: widget.onTap,
         onLongPress: widget.onLongPress,
+        onTapDown: widget.onTap == null ? null : (_) => setState(() => _pressed = true),
+        onTapUp: widget.onTap == null ? null : (_) => setState(() => _pressed = false),
+        onTapCancel: widget.onTap == null ? null : () => setState(() => _pressed = false),
         child: AnimatedScale(
-          scale: _focused ? widget.focusScale : 1,
-          duration: const Duration(milliseconds: 120),
+          scale: scale,
+          duration: reduced ? Duration.zero : AppMotion.press,
+          curve: AppMotion.spring,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
+            duration: reduced ? Duration.zero : AppMotion.fast,
+            curve: AppMotion.standard,
             padding: widget.padding,
             decoration: BoxDecoration(
-              color: highlighted ? AppColors.focus : widget.color,
+              color: fill,
               borderRadius: BorderRadius.circular(widget.borderRadius),
-              border: Border.all(
-                color: widget.selected ? AppColors.focus : AppColors.border,
-                width: 2,
-              ),
+              border: Border.all(color: ring, width: 1.5),
             ),
             child: DefaultTextStyle.merge(
-              style: TextStyle(
-                color: highlighted ? AppColors.onFocus : Colors.white,
-              ),
+              style: TextStyle(color: widget.foreground),
               child: IconTheme.merge(
-                data: IconThemeData(
-                  color: highlighted ? AppColors.onFocus : Colors.white,
-                ),
+                data: IconThemeData(color: widget.foreground),
                 child: widget.child,
               ),
             ),

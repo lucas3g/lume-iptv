@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/focusable_tile.dart';
+import '../../../../core/widgets/motion.dart';
 import '../../domain/entities/playback.dart';
 import '../bloc/player_bloc.dart';
 
@@ -27,6 +29,7 @@ class PlayerControls extends StatelessWidget {
     required this.onAudio,
     required this.onSubtitle,
     required this.onFullScreen,
+    this.extraActions = const [],
   });
 
   final PlayerState state;
@@ -38,43 +41,43 @@ class PlayerControls extends StatelessWidget {
   final ValueChanged<int> onStep;
   final VoidCallback onAudio;
   final VoidCallback onSubtitle;
-  final VoidCallback onFullScreen;
+  final VoidCallback? onFullScreen;
+
+  /// Botões extras à direita (AirPlay e PiP no iPhone).
+  final List<Widget> extraActions;
 
   @override
   Widget build(BuildContext context) {
     final item = state.current;
-    return Column(
+    return SafeArea(
+      child: Column(
       children: [
         Container(
-          padding: const EdgeInsets.fromLTRB(16, 16, 24, 32),
+          padding: const EdgeInsets.fromLTRB(20, 16, 24, 40),
           decoration: const BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Colors.black87, Colors.transparent],
+              colors: [Color(0x99000000), Color(0x00000000)],
             ),
           ),
           child: Row(
             children: [
-              IconButton(
-                onPressed: onBack,
-                icon: const Icon(Icons.arrow_back),
-                tooltip: 'Voltar (Esc)',
-              ),
-              const SizedBox(width: 8),
+              _Btn(icon: Icons.arrow_back_rounded, tooltip: 'Voltar (Esc)', onTap: onBack),
+              const SizedBox(width: 6),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       item?.title ?? '',
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+                      style: AppTheme.title(22),
                       overflow: TextOverflow.ellipsis,
                     ),
                     if (item?.subtitle != null)
                       Text(
                         item!.subtitle!,
-                        style: const TextStyle(color: AppColors.textSecondary),
+                        style: const TextStyle(color: AppColors.textSoft),
                         overflow: TextOverflow.ellipsis,
                       ),
                   ],
@@ -82,24 +85,32 @@ class PlayerControls extends StatelessWidget {
               ),
               if (state.isLive)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   decoration: BoxDecoration(
-                    color: AppColors.danger,
-                    borderRadius: BorderRadius.circular(6),
+                    color: const Color(0x2EEF7A65),
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                  child: const Text('AO VIVO', style: TextStyle(fontWeight: FontWeight.bold)),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      LiveDot(size: 7),
+                      SizedBox(width: 8),
+                      Text('AO VIVO',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: Color(0xFFF6A595))),
+                    ],
+                  ),
                 ),
             ],
           ),
         ),
         const Spacer(),
         Container(
-          padding: const EdgeInsets.fromLTRB(24, 32, 24, 20),
+          padding: const EdgeInsets.fromLTRB(24, 48, 24, 20),
           decoration: const BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.bottomCenter,
               end: Alignment.topCenter,
-              colors: [Colors.black87, Colors.transparent],
+              colors: [Color(0xBF000000), Color(0x00000000)],
             ),
           ),
           child: Column(
@@ -153,17 +164,20 @@ class PlayerControls extends StatelessWidget {
                     tooltip: 'Legendas (L)',
                     onTap: state.tracks.subtitles.isNotEmpty ? onSubtitle : null,
                   ),
-                  _Btn(
-                    icon: fullScreen ? Icons.fullscreen_exit : Icons.fullscreen,
-                    tooltip: 'Tela cheia (F)',
-                    onTap: onFullScreen,
-                  ),
+                  ...extraActions,
+                  if (onFullScreen != null)
+                    _Btn(
+                      icon: fullScreen ? Icons.fullscreen_exit : Icons.fullscreen,
+                      tooltip: 'Tela cheia (F)',
+                      onTap: onFullScreen,
+                    ),
                 ],
               ),
             ],
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -184,17 +198,19 @@ class _Btn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.only(right: 10),
       child: Tooltip(
         message: tooltip,
         child: Opacity(
           opacity: onTap == null ? 0.35 : 1,
           child: FocusableTile(
             onTap: onTap,
-            padding: EdgeInsets.all(big ? 12 : 8),
-            color: Colors.black38,
+            focusScale: 1.08,
+            padding: EdgeInsets.all(big ? 14 : 10),
+            color: big ? AppColors.text : const Color(0x2EF5EFE6),
+            foreground: big ? AppColors.background : AppColors.text,
             borderRadius: 40,
-            child: Icon(icon, size: big ? 36 : 26),
+            child: Icon(icon, size: big ? 34 : 24),
           ),
         ),
       ),
@@ -222,7 +238,8 @@ class _ProgressBarState extends State<_ProgressBar> {
     final value = (_dragValue ?? widget.position.inMilliseconds.toDouble()).clamp(0.0, total);
     return Row(
       children: [
-        Text(formatDuration(Duration(milliseconds: value.round()))),
+        Text(formatDuration(Duration(milliseconds: value.round())),
+            style: const TextStyle(fontSize: 13, color: AppColors.textSoft, fontFeatures: [FontFeature.tabularFigures()])),
         Expanded(
           child: SliderTheme(
             data: SliderTheme.of(context).copyWith(
@@ -241,7 +258,8 @@ class _ProgressBarState extends State<_ProgressBar> {
             ),
           ),
         ),
-        Text(formatDuration(widget.duration)),
+        Text(formatDuration(widget.duration),
+            style: const TextStyle(fontSize: 13, color: AppColors.textSoft, fontFeatures: [FontFeature.tabularFigures()])),
       ],
     );
   }
@@ -265,26 +283,32 @@ class NextEpisodeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 360,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.background.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border, width: 2),
+        color: AppColors.surface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border),
+        boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 40, offset: Offset(0, 18))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           Text('Próximo episódio em $seconds s',
-              style: const TextStyle(color: AppColors.accent)),
-          const SizedBox(height: 4),
-          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          const SizedBox(height: 12),
+              style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTheme.title(17)),
+          const SizedBox(height: 14),
           Row(
             children: [
-              FocusableTile(onTap: onPlayNow, child: const Text('Assistir agora')),
+              FocusableTile(
+                onTap: onPlayNow,
+                color: AppColors.accent,
+                foreground: AppColors.onAccent,
+                child: const Text('Assistir agora', style: TextStyle(fontWeight: FontWeight.w600)),
+              ),
               const SizedBox(width: 8),
-              FocusableTile(onTap: onCancel, child: const Text('Cancelar')),
+              FocusableTile(onTap: onCancel, color: AppColors.surfaceHigh, child: const Text('Cancelar')),
             ],
           ),
         ],

@@ -31,8 +31,12 @@ abstract final class WatchProgressModel {
 }
 
 abstract final class AppSettingsModel {
-  static AppSettings fromJson(Map<String, dynamic> j) => AppSettings(
-        streamFormat: StreamFormat.values.asNameMap()[j['streamFormat']] ?? StreamFormat.ts,
+  static AppSettings fromJson(
+    Map<String, dynamic> j, {
+    StreamFormat defaultFormat = StreamFormat.ts,
+  }) =>
+      AppSettings(
+        streamFormat: StreamFormat.values.asNameMap()[j['streamFormat']] ?? defaultFormat,
         pinCode: j['pinCode'] as String? ?? '0000',
       );
 

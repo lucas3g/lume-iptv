@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -13,6 +15,7 @@ import '../../features/account/domain/repositories/account_repository.dart';
 import '../../features/account/domain/usecases/account_usecases.dart';
 import '../../features/account/presentation/bloc/playlists_bloc.dart';
 import '../../features/catalog/data/datasources/catalog_local_datasource.dart';
+import '../../features/catalog/data/datasources/external_epg_datasource.dart';
 import '../../features/catalog/data/datasources/m3u_remote_datasource.dart';
 import '../../features/catalog/data/datasources/xtream_remote_datasource.dart';
 import '../../features/catalog/data/repositories/catalog_repository_impl.dart';
@@ -22,11 +25,14 @@ import '../../features/catalog/domain/usecases/catalog_usecases.dart';
 import '../../features/catalog/presentation/bloc/detail/detail_bloc.dart';
 import '../../features/catalog/presentation/bloc/live/live_tv_bloc.dart';
 import '../../features/catalog/presentation/bloc/vod/vod_bloc.dart';
+import '../../features/highlights/data/highlights_repository.dart';
 import '../../features/home/presentation/bloc/home_bloc.dart';
 import '../../features/library/data/repositories/library_repository_impl.dart';
 import '../../features/library/domain/repositories/library_repository.dart';
 import '../../features/library/domain/usecases/library_usecases.dart';
 import '../../features/library/presentation/bloc/settings_bloc.dart';
+import '../../features/player/data/engine/av_player_engine.dart';
+import '../../features/player/data/engine/hybrid_engine.dart';
 import '../../features/player/data/engine/media_kit_engine.dart';
 import '../../features/player/domain/services/media_engine.dart';
 import '../../features/player/domain/services/playback_request_factory.dart';
@@ -48,7 +54,9 @@ Future<void> configureDependencies() async {
   _library();
   _player();
 
-  getIt.registerFactory(() => HomeBloc(getIt(), getIt(), getIt()));
+  getIt
+    ..registerFactory(() => HomeBloc(getIt(), getIt(), getIt()))
+    ..registerLazySingleton(() => HighlightsRepository(getIt(), getIt(), getIt()));
 }
 
 void _account() {
@@ -99,8 +107,11 @@ void _catalog() {
     ..registerLazySingleton<CatalogLocalDataSource>(
       () => CatalogLocalDataSourceImpl(getApplicationSupportDirectory),
     )
+    ..registerLazySingleton<ExternalEpgDataSource>(
+      () => ExternalEpgDataSourceImpl(getIt(), getIt()),
+    )
     ..registerLazySingleton<CatalogRepository>(
-      () => CatalogRepositoryImpl(getIt(), getIt(), getIt()),
+      () => CatalogRepositoryImpl(getIt(), getIt(), getIt(), externalEpg: getIt()),
     )
     ..registerLazySingleton(() => const StreamUrlBuilder())
     ..registerLazySingleton(() => GetCategories(getIt()))
@@ -174,6 +185,12 @@ void _player() {
   getIt
     // Uma engine por tela: cada página dona do vídeo resolve a sua.
     ..registerFactory<MediaKitEngine>(MediaKitEngine.new)
+    // iPhone: AVPlayer (AirPlay, PiP) com media_kit de reserva.
+    ..registerFactory<MediaEngine>(
+      () => Platform.isIOS
+          ? HybridEngine(AvPlayerEngine.new, () => getIt<MediaKitEngine>())
+          : getIt<MediaKitEngine>(),
+    )
     ..registerFactoryParam<PlayerBloc, MediaEngine, void>(
       (engine, _) => PlayerBloc(engine, getIt()),
     );

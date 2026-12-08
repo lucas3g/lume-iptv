@@ -10,6 +10,7 @@ import '../../domain/entities/vod_detail.dart';
 import '../../domain/entities/vod_item.dart';
 import '../../domain/repositories/catalog_repository.dart';
 import '../datasources/catalog_local_datasource.dart';
+import '../datasources/external_epg_datasource.dart';
 import '../datasources/m3u_parser.dart';
 import '../datasources/m3u_remote_datasource.dart';
 import '../datasources/xtream_remote_datasource.dart';
@@ -24,12 +25,14 @@ class CatalogRepositoryImpl implements CatalogRepository {
     this._m3u,
     this._local, {
     this.maxAge = const Duration(hours: 12),
-  });
+    ExternalEpgDataSource? externalEpg,
+  }) : _externalEpg = externalEpg; // ignore: prefer_initializing_formals
 
   final XtreamRemoteDataSource _xtream;
   final M3uRemoteDataSource _m3u;
   final CatalogLocalDataSource _local;
   final Duration maxAge;
+  final ExternalEpgDataSource? _externalEpg;
 
   final _memory = <String, Object>{};
   final _inflight = <String, Future<Object>>{};
@@ -196,7 +199,20 @@ class CatalogRepositoryImpl implements CatalogRepository {
 
   @override
   Future<Result<List<EpgProgram>>> getEpg(PlaylistAccount a, Channel channel) =>
-      _guard(() async => a.isXtream ? _xtream.getEpg(a, channel) : const <EpgProgram>[]);
+      _guard(() async {
+        final own = a.isXtream ? await _xtream.getEpg(a, channel) : const <EpgProgram>[];
+        final now = DateTime.now();
+        if (own.any((p) => p.end.isAfter(now))) return own;
+        // Painel sem grade daqui em diante: guia de fora (epg.pw).
+        final external = _externalEpg;
+        if (external == null) return own;
+        try {
+          final outside = await external.forChannel(channel.name);
+          return outside.isEmpty ? own : [...own, ...outside];
+        } catch (_) {
+          return own;
+        }
+      });
 
   @override
   Future<void> invalidate(String accountId) async {

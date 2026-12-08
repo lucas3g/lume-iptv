@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/focusable_tile.dart';
 
 class CategoryEntry {
@@ -43,20 +44,28 @@ class CategoryColumn extends StatelessWidget {
           itemCount: entries.length,
           itemBuilder: (context, i) {
             final e = entries[i];
+            final selected = e.id == selectedId;
             return Padding(
-              padding: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.only(bottom: 4),
               child: FocusableTile(
-                selected: e.id == selectedId,
                 onTap: () => onSelected(e),
+                color: selected ? AppColors.text : Colors.transparent,
+                foreground: selected ? AppColors.background : AppColors.textSoft,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 child: Row(
                   children: [
-                    if (e.icon != null) ...[Icon(e.icon, size: 18), const SizedBox(width: 8)],
+                    if (e.icon != null) ...[Icon(e.icon, size: 17), const SizedBox(width: 10)],
                     Expanded(
-                      child: Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      child: Text(
+                        e.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w600 : FontWeight.w500),
+                      ),
                     ),
-                    if (e.locked) const Icon(Icons.lock, size: 16),
+                    if (e.locked) const Icon(Icons.lock, size: 15),
                     const SizedBox(width: 6),
-                    Text('${e.count}', style: const TextStyle(fontSize: 12)),
+                    Opacity(opacity: 0.7, child: Text('${e.count}', style: const TextStyle(fontSize: 12))),
                   ],
                 ),
               ),
@@ -81,7 +90,7 @@ class SearchField extends StatelessWidget {
       onChanged: onChanged,
       decoration: InputDecoration(
         hintText: hint,
-        prefixIcon: const Icon(Icons.search),
+        prefixIcon: const Icon(Icons.search, size: 20),
         isDense: true,
       ),
     );

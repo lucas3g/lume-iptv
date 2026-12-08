@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_colors.dart';
 import 'focusable_tile.dart';
 
 class LoadingView extends StatelessWidget {
@@ -13,10 +14,10 @@ class LoadingView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const CircularProgressIndicator(),
+          const SizedBox.square(dimension: 28, child: CircularProgressIndicator(strokeWidth: 2.5)),
           if (message != null) ...[
             const SizedBox(height: 16),
-            Text(message!),
+            Text(message!, style: const TextStyle(color: AppColors.textSecondary)),
           ],
         ],
       ),
@@ -36,15 +37,17 @@ class ErrorView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, size: 48),
+          const Icon(Icons.error_outline, size: 40, color: AppColors.live),
           const SizedBox(height: 12),
-          Text(message, textAlign: TextAlign.center),
+          Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSoft)),
           if (onRetry != null) ...[
             const SizedBox(height: 16),
             FocusableTile(
               autofocus: true,
               onTap: onRetry,
-              child: const Text('Tentar novamente'),
+              color: AppColors.accent,
+              foreground: AppColors.onAccent,
+              child: const Text('Tentar novamente', style: TextStyle(fontWeight: FontWeight.w600)),
             ),
           ],
         ],
@@ -60,5 +63,5 @@ class EmptyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Center(child: Text(message, style: const TextStyle(color: Colors.white54)));
+      Center(child: Text(message, style: const TextStyle(color: AppColors.textMuted)));
 }

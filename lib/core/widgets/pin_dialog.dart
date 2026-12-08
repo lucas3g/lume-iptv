@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Pede o PIN e devolve true se correto. A validação é delegada ao [validate].
 Future<bool> showPinDialog(

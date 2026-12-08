@@ -1,9 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/focusable_tile.dart';
+import '../../../../core/widgets/motion.dart';
 import '../../../../core/widgets/network_logo.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../account/domain/entities/playlist_account.dart';
@@ -55,13 +58,17 @@ class _DetailPageState extends State<DetailPage> {
         title: const Text('Continuar assistindo?'),
         actions: [
           FocusableTile(
-            autofocus: true,
-            onTap: () => Navigator.of(ctx).pop(true),
-            child: Text('Continuar de ${formatDuration(progress.position)}'),
+            onTap: () => Navigator.of(ctx).pop(false),
+            color: AppColors.surfaceHigh,
+            child: const Text('Do início'),
           ),
           FocusableTile(
-            onTap: () => Navigator.of(ctx).pop(false),
-            child: const Text('Do início'),
+            autofocus: true,
+            onTap: () => Navigator.of(ctx).pop(true),
+            color: AppColors.accent,
+            foreground: AppColors.onAccent,
+            child: Text('Continuar de ${formatDuration(progress.position)}',
+                style: const TextStyle(fontWeight: FontWeight.w600)),
           ),
         ],
       ),
@@ -76,9 +83,24 @@ class _DetailPageState extends State<DetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Celular: pôster menor, textos menores e menos margem.
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
+      backgroundColor: AppColors.background,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 12),
+          child: Center(
+            child: _GlassIconButton(
+              icon: compact ? Icons.keyboard_arrow_down_rounded : Icons.arrow_back_rounded,
+              tooltip: compact ? 'Fechar' : 'Voltar (Esc)',
+              onTap: () => Navigator.of(context).maybePop(),
+            ),
+          ),
+        ),
+      ),
       body: BlocBuilder<DetailBloc, DetailState>(
         bloc: _bloc,
         builder: (context, state) {
@@ -89,32 +111,52 @@ class _DetailPageState extends State<DetailPage> {
               onRetry: () => _bloc.add(DetailStarted(widget.account, widget.item)),
             );
           }
-          final backdrop = state.movie?.backdrop ?? state.series?.backdrop;
+          final backdrop = state.movie?.backdrop ?? state.series?.backdrop ?? widget.item.poster;
+          final heroHeight = compact ? 320.0 : 480.0;
           return Stack(
             fit: StackFit.expand,
             children: [
-              if (backdrop != null)
-                Opacity(
-                  opacity: 0.35,
-                  child: NetworkLogo(url: backdrop, fit: BoxFit.cover),
-                ),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [AppColors.background, Color(0xAA05061B)],
-                  ),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: heroHeight,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (backdrop != null)
+                      KenBurns(child: Opacity(opacity: 0.85, child: NetworkLogo(url: backdrop, fit: BoxFit.cover))),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x4D121016), Color(0x00121016), AppColors.background],
+                          stops: [0, 0.3, 1],
+                        ),
+                      ),
+                    ),
+                    if (!compact)
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [Color(0xE6121016), Color(0x00121016)],
+                            stops: [0, 0.65],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(48, 56, 48, 24),
+                  padding: compact ? const EdgeInsets.fromLTRB(16, 120, 16, 8) : const EdgeInsets.fromLTRB(48, 72, 48, 24),
                   child: state.series != null
-                      ? _SeriesBody(state: state, bloc: _bloc, onPlay: _playEpisode)
+                      ? _SeriesBody(state: state, bloc: _bloc, onPlay: _playEpisode, compact: compact)
                       : _MovieBody(
                           state: state,
                           bloc: _bloc,
+                          compact: compact,
                           onPlay: (resume) => _play(_bloc.movieRequest(resume: resume)),
                         ),
                 ),
@@ -127,9 +169,32 @@ class _DetailPageState extends State<DetailPage> {
   }
 }
 
+class _GlassIconButton extends StatelessWidget {
+  const _GlassIconButton({required this.icon, required this.tooltip, required this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: Pressable(
+          onTap: onTap,
+          semanticLabel: tooltip,
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(color: Color(0x8C121016), shape: BoxShape.circle),
+            child: Icon(icon, color: AppColors.text, size: 22),
+          ),
+        ),
+      );
+}
+
 class _Header extends StatelessWidget {
   const _Header({required this.item, required this.genre, required this.description,
-      this.duration, this.cast, this.director});
+      this.duration, this.cast, this.director, this.compact = false});
 
   final VodItem item;
   final String? genre;
@@ -137,6 +202,7 @@ class _Header extends StatelessWidget {
   final Duration? duration;
   final String? cast;
   final String? director;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -145,35 +211,63 @@ class _Header extends StatelessWidget {
       if (item.rating != null) '★ ${item.rating!.toStringAsFixed(1)}',
       if (duration != null) '${duration!.inMinutes} min',
       ?genre,
-    ].join('   •   ');
-    const label = TextStyle(color: AppColors.textSecondary);
+    ].join('  ·  ');
+    const label = TextStyle(color: AppColors.textSecondary, height: 1.45);
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: SizedBox(
-            width: 200,
-            height: 300,
-            child: NetworkLogo(url: item.poster, fit: BoxFit.cover, placeholderIcon: Icons.movie),
+        FadeRise(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 40, offset: Offset(0, 18))],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: SizedBox(
+                width: compact ? 110 : 200,
+                height: compact ? 165 : 300,
+                child: ColoredBox(
+                  color: AppColors.surface,
+                  child: NetworkLogo(url: item.poster, fit: BoxFit.cover, placeholderIcon: Icons.movie),
+                ),
+              ),
+            ),
           ),
         ),
-        const SizedBox(width: 32),
+        SizedBox(width: compact ? 16 : 36),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(item.name, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-              if (meta.isNotEmpty) Text(meta, style: label),
-              const SizedBox(height: 16),
-              if (description != null)
-                Text(description!, maxLines: 6, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 15, height: 1.4)),
-              const SizedBox(height: 12),
-              if (director != null) Text('Direção: $director', style: label),
-              if (cast != null)
-                Text('Elenco: $cast', maxLines: 2, overflow: TextOverflow.ellipsis, style: label),
+              FadeRise(
+                index: 1,
+                child: Text(item.name, maxLines: 3, overflow: TextOverflow.ellipsis,
+                    style: AppTheme.hero(compact ? 28 : 52).copyWith(height: 1.02)),
+              ),
+              const SizedBox(height: 10),
+              if (meta.isNotEmpty) FadeRise(index: 2, child: Text(meta, style: label)),
+              if (description != null) ...[
+                SizedBox(height: compact ? 10 : 16),
+                FadeRise(
+                  index: 3,
+                  child: Text(description!, maxLines: compact ? 4 : 5, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: compact ? 13 : 15, height: 1.55, color: AppColors.textSoft)),
+                ),
+              ],
+              if (!compact && (director != null || cast != null)) ...[
+                const SizedBox(height: 12),
+                FadeRise(
+                  index: 4,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (director != null) Text('Direção: $director', style: label),
+                      if (cast != null) Text('Elenco: $cast', maxLines: 2, overflow: TextOverflow.ellipsis, style: label),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -189,48 +283,71 @@ class _FavoriteButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => FocusableTile(
-        onTap: onTap,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(isFavorite ? Icons.star : Icons.star_border),
-            const SizedBox(width: 8),
-            Text(isFavorite ? 'Favorito' : 'Favoritar'),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) {
+    final reduced = AppMotion.reduced(context);
+    return FocusableTile(
+      onTap: onTap,
+      color: AppColors.surfaceHigh,
+      borderRadius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedSwitcher(
+            duration: reduced ? Duration.zero : const Duration(milliseconds: 450),
+            switchInCurve: AppMotion.spring,
+            transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
+            child: Icon(
+              isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
+              key: ValueKey(isFavorite),
+              color: isFavorite ? AppColors.favorite : AppColors.text,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(isFavorite ? 'Favorito' : 'Favoritar', style: const TextStyle(fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
 }
 
 class _ActionButton extends StatelessWidget {
   const _ActionButton({required this.icon, required this.label, required this.onTap,
-      this.autofocus = false});
+      this.autofocus = false, this.primary = true});
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool autofocus;
+  final bool primary;
 
   @override
   Widget build(BuildContext context) => FocusableTile(
         autofocus: autofocus,
         onTap: onTap,
-        color: AppColors.menuCardActive,
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+        color: primary ? AppColors.accent : AppColors.surfaceHigh,
+        foreground: primary ? AppColors.onAccent : AppColors.text,
+        focusScale: 1.03,
+        borderRadius: 16,
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          children: [Icon(icon), const SizedBox(width: 8), Text(label)],
+          children: [
+            Icon(icon),
+            const SizedBox(width: 8),
+            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ],
         ),
       );
 }
 
 class _MovieBody extends StatelessWidget {
-  const _MovieBody({required this.state, required this.bloc, required this.onPlay});
+  const _MovieBody({required this.state, required this.bloc, required this.onPlay, this.compact = false});
 
   final DetailState state;
   final DetailBloc bloc;
   final ValueChanged<bool> onPlay;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -248,34 +365,49 @@ class _MovieBody extends StatelessWidget {
             duration: movie.duration,
             cast: movie.cast,
             director: movie.director,
+            compact: compact,
           ),
           const SizedBox(height: 28),
           if (resumable) ...[
-            LinearProgressIndicator(value: progress!.percent, color: AppColors.accent),
-            const SizedBox(height: 12),
+            FadeRise(
+              index: 5,
+              child: Row(
+                children: [
+                  Expanded(child: GrowBar(value: progress!.percent)),
+                  const SizedBox(width: 12),
+                  Text('${formatDuration(progress.position)} de ${formatDuration(progress.duration)}',
+                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
           ],
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              if (resumable)
+          FadeRise(
+            index: 6,
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                if (resumable)
+                  _ActionButton(
+                    icon: Icons.play_arrow_rounded,
+                    label: 'Continuar de ${formatDuration(progress!.position)}',
+                    autofocus: true,
+                    onTap: () => onPlay(true),
+                  ),
                 _ActionButton(
-                  icon: Icons.play_arrow,
-                  label: 'Continuar de ${formatDuration(progress!.position)}',
-                  autofocus: true,
-                  onTap: () => onPlay(true),
+                  icon: resumable ? Icons.replay_rounded : Icons.play_arrow_rounded,
+                  label: resumable ? 'Do início' : 'Assistir',
+                  primary: !resumable,
+                  autofocus: !resumable,
+                  onTap: () => onPlay(false),
                 ),
-              _ActionButton(
-                icon: resumable ? Icons.replay : Icons.play_arrow,
-                label: resumable ? 'Do início' : 'Assistir',
-                autofocus: !resumable,
-                onTap: () => onPlay(false),
-              ),
-              _FavoriteButton(
-                isFavorite: state.isFavorite,
-                onTap: () => bloc.add(const DetailFavoriteToggled()),
-              ),
-            ],
+                _FavoriteButton(
+                  isFavorite: state.isFavorite,
+                  onTap: () => bloc.add(const DetailFavoriteToggled()),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -284,11 +416,12 @@ class _MovieBody extends StatelessWidget {
 }
 
 class _SeriesBody extends StatelessWidget {
-  const _SeriesBody({required this.state, required this.bloc, required this.onPlay});
+  const _SeriesBody({required this.state, required this.bloc, required this.onPlay, this.compact = false});
 
   final DetailState state;
   final DetailBloc bloc;
   final ValueChanged<Episode> onPlay;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -302,31 +435,35 @@ class _SeriesBody extends StatelessWidget {
           genre: series.genre,
           description: series.description,
           cast: series.cast,
+          compact: compact,
         ),
-        const SizedBox(height: 20),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            if (series.allEpisodes.isNotEmpty)
-              _ActionButton(
-                icon: Icons.play_arrow,
-                label: resume != null ? 'Continuar ${resume.label}' : 'Assistir T1 E1',
-                autofocus: true,
-                onTap: () => onPlay(resume ?? series.allEpisodes.first),
+        const SizedBox(height: 22),
+        FadeRise(
+          index: 5,
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              if (series.allEpisodes.isNotEmpty)
+                _ActionButton(
+                  icon: Icons.play_arrow_rounded,
+                  label: resume != null ? 'Continuar ${resume.label}' : 'Assistir T1 E1',
+                  autofocus: true,
+                  onTap: () => onPlay(resume ?? series.allEpisodes.first),
+                ),
+              _FavoriteButton(
+                isFavorite: state.isFavorite,
+                onTap: () => bloc.add(const DetailFavoriteToggled()),
               ),
-            _FavoriteButton(
-              isFavorite: state.isFavorite,
-              onTap: () => bloc.add(const DetailFavoriteToggled()),
-            ),
-          ],
+            ],
+          ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 22),
         if (series.seasons.isEmpty)
-          const Text('Nenhum episódio disponível', style: TextStyle(color: Colors.white54))
+          const Text('Nenhum episódio disponível', style: TextStyle(color: AppColors.textMuted))
         else ...[
           SizedBox(
-            height: 48,
+            height: 40,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
@@ -334,81 +471,34 @@ class _SeriesBody extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: FocusableTile(
-                      selected: s.number == state.selectedSeason,
                       onTap: () => bloc.add(DetailSeasonSelected(s.number)),
-                      child: Text(s.name ?? 'Temporada ${s.number}'),
+                      color: s.number == state.selectedSeason ? AppColors.text : AppColors.surfaceHigh,
+                      foreground: s.number == state.selectedSeason ? AppColors.background : AppColors.text,
+                      borderRadius: 999,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                      child: Text(s.name ?? 'Temporada ${s.number}',
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                     ),
                   ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Expanded(
             child: FocusTraversalGroup(
               child: ListView.builder(
+                key: ValueKey(state.selectedSeason),
+                padding: const EdgeInsets.only(bottom: 16),
                 itemCount: state.seasonEpisodes.length,
                 itemBuilder: (context, i) {
                   final ep = state.seasonEpisodes[i];
                   final p = state.episodeProgress[ep.id];
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: FocusableTile(
-                      onTap: () => onPlay(ep),
-                      padding: const EdgeInsets.all(10),
-                      child: Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: SizedBox(
-                              width: 140,
-                              height: 78,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  ColoredBox(
-                                    color: Colors.black26,
-                                    child: NetworkLogo(url: ep.image, fit: BoxFit.cover,
-                                        placeholderIcon: Icons.movie),
-                                  ),
-                                  if (p != null)
-                                    Align(
-                                      alignment: Alignment.bottomCenter,
-                                      child: LinearProgressIndicator(
-                                        value: p.percent,
-                                        minHeight: 4,
-                                        color: AppColors.accent,
-                                        backgroundColor: Colors.black54,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('${ep.label} — ${ep.title}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontWeight: FontWeight.w600)),
-                                if (ep.plot != null)
-                                  Text(ep.plot!, maxLines: 2, overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 12)),
-                              ],
-                            ),
-                          ),
-                          if (ep.duration != null)
-                            Text('${ep.duration!.inMinutes} min',
-                                style: const TextStyle(fontSize: 12)),
-                          if (p?.isFinished ?? false)
-                            const Padding(
-                              padding: EdgeInsets.only(left: 8),
-                              child: Icon(Icons.check_circle, size: 18),
-                            ),
-                        ],
-                      ),
+                  return FadeRise(
+                    index: i,
+                    offset: 14,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _EpisodeTile(episode: ep, progress: p, compact: compact, onTap: () => onPlay(ep)),
                     ),
                   );
                 },
@@ -417,6 +507,81 @@ class _SeriesBody extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _EpisodeTile extends StatelessWidget {
+  const _EpisodeTile({required this.episode, required this.progress, required this.compact, required this.onTap});
+
+  final Episode episode;
+  final WatchProgress? progress;
+  final bool compact;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ep = episode;
+    final p = progress;
+    return FocusableTile(
+      onTap: onTap,
+      borderRadius: 16,
+      padding: const EdgeInsets.all(8),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              width: compact ? 104 : 150,
+              height: compact ? 58 : 84,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(
+                    color: AppColors.surfaceHigh,
+                    child: NetworkLogo(url: ep.image, fit: BoxFit.cover, placeholderIcon: Icons.movie),
+                  ),
+                  if (p != null)
+                    Positioned(
+                      left: 6,
+                      right: 6,
+                      bottom: 6,
+                      child: GrowBar(value: p.percent, height: 3, trackColor: const Color(0x8C121016)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(width: compact ? 12 : 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${ep.label} — ${ep.title}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                if (ep.plot != null) ...[
+                  const SizedBox(height: 3),
+                  Text(ep.plot!, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, height: 1.4, color: AppColors.textSecondary)),
+                ],
+              ],
+            ),
+          ),
+          if (ep.duration != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Text('${ep.duration!.inMinutes} min',
+                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            ),
+          if (p?.isFinished ?? false)
+            const Padding(
+              padding: EdgeInsets.only(left: 8, right: 4),
+              child: Icon(Icons.check_circle_rounded, size: 18, color: AppColors.accent),
+            ),
+        ],
+      ),
     );
   }
 }

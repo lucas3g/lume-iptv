@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection.dart';
@@ -55,6 +55,46 @@ class _SettingsPageState extends State<SettingsPage> {
     if (s == _Section.categories) _bloc.add(SettingsCategoriesRequested(_bloc.state.categoriesType));
   }
 
+  Widget _content(_Section section, SettingsState state) => switch (section) {
+        _Section.general => _GeneralSection(account: state.account),
+        _Section.format => _FormatSection(state: state, bloc: _bloc),
+        _Section.pin => _PinSection(bloc: _bloc),
+        _Section.categories => _CategoriesSection(state: state, bloc: _bloc),
+        _Section.clear => _ClearSection(state: state, bloc: _bloc),
+      };
+
+  /// Celular: lista de seções; cada uma abre numa tela própria.
+  Widget _narrowList() => ListView(
+        children: [
+          for (final s in _Section.values)
+            ListTile(
+              leading: Icon(s.icon),
+              title: Text(s.label),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                _select(s);
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: Text(s.label)),
+                      body: DecoratedBox(
+                        decoration: AppTheme.backgroundGradient,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: BlocBuilder<SettingsBloc, SettingsState>(
+                            bloc: _bloc,
+                            builder: (_, state) => _content(s, state),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -67,7 +107,9 @@ class _SettingsPageState extends State<SettingsPage> {
           listener: (context, state) => ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(SnackBar(content: Text(state.message!))),
-          builder: (context, state) => Padding(
+          builder: (context, state) => MediaQuery.sizeOf(context).width < 600
+              ? _narrowList()
+              : Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -102,13 +144,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SizedBox(width: 24),
                 Expanded(
                   child: FocusTraversalGroup(
-                    child: switch (_section) {
-                      _Section.general => _GeneralSection(account: state.account),
-                      _Section.format => _FormatSection(state: state, bloc: _bloc),
-                      _Section.pin => _PinSection(bloc: _bloc),
-                      _Section.categories => _CategoriesSection(state: state, bloc: _bloc),
-                      _Section.clear => _ClearSection(state: state, bloc: _bloc),
-                    },
+                    child: _content(_section, state),
                   ),
                 ),
               ],
@@ -131,7 +167,7 @@ class _GeneralSection extends StatelessWidget {
     final a = account;
     return ListView(
       children: [
-        const Text('IPTV Player', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+        const Text('Lume IPTV', style: TextStyle(fontFamily: 'Bricolage', fontSize: 26, fontWeight: FontWeight.w700)),
         const Text('Versão 1.0.0', style: label),
         const SizedBox(height: 24),
         if (a == null)

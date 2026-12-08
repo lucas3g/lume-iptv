@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection.dart';
@@ -83,20 +83,25 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
             if (state.status == PlaylistsStatus.loading)
               return const LoadingView();
             return ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 24),
+              padding: EdgeInsets.symmetric(
+                horizontal: MediaQuery.sizeOf(context).width < 600 ? 16 : 48,
+                vertical: 24,
+              ),
               children: [
                 FocusableTile(
                   autofocus: true,
                   onTap: _add,
-                  color: AppColors.menuCard,
+                  color: AppColors.surface,
                   padding: const EdgeInsets.all(18),
                   child: const Row(
                     children: [
                       Icon(Icons.add),
                       SizedBox(width: 12),
-                      Text(
-                        'Adicionar playlist',
-                        style: TextStyle(fontSize: 18),
+                      Expanded(
+                        child: Text(
+                          'Adicionar playlist',
+                          style: TextStyle(fontSize: 18),
+                        ),
                       ),
                     ],
                   ),
@@ -104,15 +109,17 @@ class _PlaylistsPageState extends State<PlaylistsPage> {
                 const SizedBox(height: 10),
                 FocusableTile(
                   onTap: _syncFunPlay,
-                  color: AppColors.menuCard,
+                  color: AppColors.surface,
                   padding: const EdgeInsets.all(18),
                   child: const Row(
                     children: [
                       Icon(Icons.cloud_download_outlined),
                       SizedBox(width: 12),
-                      Text(
-                        'Sincronizar Fun Play',
-                        style: TextStyle(fontSize: 18),
+                      Expanded(
+                        child: Text(
+                          'Sincronizar Fun Play',
+                          style: TextStyle(fontSize: 18),
+                        ),
                       ),
                     ],
                   ),

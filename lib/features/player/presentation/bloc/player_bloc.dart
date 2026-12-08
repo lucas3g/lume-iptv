@@ -23,7 +23,11 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<PlayerStopped>(_onStopped);
     on<_PositionChanged>(_onPosition);
     on<_DurationChanged>((e, emit) => emit(state.copyWith(duration: e.duration)));
-    on<_PlayingChanged>((e, emit) => emit(state.copyWith(playing: e.playing)));
+    on<_PlayingChanged>((e, emit) {
+      // Tocou de novo: zera as tentativas de reconexão.
+      if (e.playing) _reconnects = 0;
+      emit(state.copyWith(playing: e.playing, error: e.playing ? () => null : null));
+    });
     on<_BufferingChanged>((e, emit) => emit(state.copyWith(buffering: e.buffering)));
     on<_TracksChanged>((e, emit) => emit(state.copyWith(tracks: e.tracks)));
     on<_Completed>(_onCompleted);
@@ -39,6 +43,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
   Duration _lastSaved = Duration.zero;
   bool _schemeRetried = false;
+  int _reconnects = 0;
+  static const _maxReconnects = 3;
   bool _nextCancelled = false;
 
   void _listen() {
@@ -82,6 +88,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     if (next < 0 || next >= items.length) return;
     await _persistProgress();
     _schemeRetried = false;
+    _reconnects = 0;
     emit(state.copyWith(
       index: next,
       position: Duration.zero,
@@ -132,6 +139,26 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           ? url.replaceFirst('https://', 'http://')
           : url.replaceFirst('http://', 'https://');
       await _openCurrent(start: state.position, overrideUrl: alt);
+      return;
+    }
+    // Depois: reconecta como o launcher da TV — 3 vezes, esperando 1,2 s × n,
+    // com `r=` na URL para não pegar resposta em cache. Ao vivo volta do
+    // começo; filme e episódio, de onde estavam.
+    if (url != null && _reconnects < _maxReconnects) {
+      _reconnects++;
+      final item = state.current;
+      emit(state.copyWith(buffering: true));
+      await Future<void>.delayed(Duration(milliseconds: 1200 * _reconnects));
+      if (isClosed || state.current != item) return;
+      final uri = Uri.parse(url);
+      final busted = uri.replace(queryParameters: {
+        ...uri.queryParameters,
+        'r': '${DateTime.now().millisecondsSinceEpoch}',
+      });
+      await _openCurrent(
+        start: state.isLive ? Duration.zero : state.position,
+        overrideUrl: busted.toString(),
+      );
       return;
     }
     emit(state.copyWith(

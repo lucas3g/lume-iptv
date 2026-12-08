@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -72,7 +73,12 @@ class LibraryRepositoryImpl implements LibraryRepository {
       _prefs.setString(_catKey(accountId), jsonEncode(CategoryPrefsModel.toJson(prefs)));
 
   @override
-  AppSettings getSettings() => AppSettingsModel.fromJson(_readMap(_settingsKey));
+  // iPhone: HLS por padrão, que o AVPlayer toca (e manda por AirPlay); o
+  // MPEG-TS cru só abre no media_kit.
+  AppSettings getSettings() => AppSettingsModel.fromJson(
+        _readMap(_settingsKey),
+        defaultFormat: Platform.isIOS ? StreamFormat.m3u8 : StreamFormat.ts,
+      );
 
   @override
   Future<void> saveSettings(AppSettings settings) =>

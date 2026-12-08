@@ -1,13 +1,15 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../data/engine/media_kit_engine.dart';
+import '../../../../core/utils/platform.dart';
+import '../../data/engine/hybrid_engine.dart';
+import '../../domain/services/media_engine.dart';
 import '../../domain/entities/playback.dart';
 import '../bloc/player_bloc.dart';
 import '../widgets/player_controls.dart';
@@ -34,7 +36,7 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
-  final MediaKitEngine _engine = getIt<MediaKitEngine>();
+  final MediaEngine _engine = getIt<MediaEngine>();
   late final PlayerBloc _bloc = getIt<PlayerBloc>(param1: _engine);
   final _focusNode = FocusNode();
 
@@ -47,6 +49,14 @@ class _PlayerPageState extends State<PlayerPage> {
     super.initState();
     _bloc.add(PlayerStarted(widget.request));
     _scheduleHide();
+    if (!isDesktop) {
+      // Celular: vídeo deitado e sem barras do sistema.
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
   }
 
   @override
@@ -54,6 +64,10 @@ class _PlayerPageState extends State<PlayerPage> {
     _hideTimer?.cancel();
     _focusNode.dispose();
     if (_fullScreen) windowManager.setFullScreen(false);
+    if (!isDesktop) {
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     // Fecha o bloc (salva progresso) antes de liberar a engine.
     _bloc.close().whenComplete(_engine.dispose);
     super.dispose();
@@ -66,12 +80,49 @@ class _PlayerPageState extends State<PlayerPage> {
     });
   }
 
+  Offset? _doubleTapAt;
+
+  void _toggleControls() {
+    if (isDesktop || !_controlsVisible) {
+      _showControls();
+      return;
+    }
+    _hideTimer?.cancel();
+    setState(() => _controlsVisible = false);
+  }
+
+  /// Desktop: tela cheia. Celular: toque duplo na esquerda/direita volta ou
+  /// avança 10 s; no meio, pausa.
+  void _onDoubleTap() {
+    if (isDesktop) {
+      _toggleFullScreen();
+      return;
+    }
+    final at = _doubleTapAt;
+    final width = MediaQuery.sizeOf(context).width;
+    if (at == null || _bloc.state.isLive || (at.dx > width / 3 && at.dx < width * 2 / 3)) {
+      _bloc.add(const PlayerTogglePlay());
+    } else {
+      _bloc.add(PlayerSeekBy(Duration(seconds: at.dx < width / 3 ? -10 : 10)));
+    }
+    _showControls();
+  }
+
+  /// Ao vivo: deslizar para cima/baixo troca de canal.
+  void _onVerticalSwipe(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    if (!_bloc.state.isLive || v.abs() < 300) return;
+    _bloc.add(PlayerItemStepped(v < 0 ? 1 : -1));
+    _showControls();
+  }
+
   void _showControls() {
     if (!_controlsVisible) setState(() => _controlsVisible = true);
     _scheduleHide();
   }
 
   Future<void> _toggleFullScreen() async {
+    if (!isDesktop) return;
     _fullScreen = !_fullScreen;
     await windowManager.setFullScreen(_fullScreen);
     setState(() {});
@@ -167,8 +218,10 @@ class _PlayerPageState extends State<PlayerPage> {
           cursor: _controlsVisible ? SystemMouseCursors.basic : SystemMouseCursors.none,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: _showControls,
-            onDoubleTap: _toggleFullScreen,
+            onTap: _toggleControls,
+            onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
+            onDoubleTap: _onDoubleTap,
+            onVerticalDragEnd: _onVerticalSwipe,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -196,7 +249,26 @@ class _PlayerPageState extends State<PlayerPage> {
                             onStep: (d) => _bloc.add(PlayerItemStepped(d)),
                             onAudio: _pickAudio,
                             onSubtitle: _pickSubtitle,
-                            onFullScreen: _toggleFullScreen,
+                            onFullScreen: isDesktop ? _toggleFullScreen : null,
+                            extraActions: [
+                              if (_engine case final HybridEngine hybrid)
+                                ValueListenableBuilder<EngineKind?>(
+                                  valueListenable: hybrid.active,
+                                  builder: (_, kind, _) => kind == EngineKind.av
+                                      ? Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              tooltip: 'Janelinha (PiP)',
+                                              icon: const Icon(Icons.picture_in_picture_alt),
+                                              onPressed: hybrid.togglePip,
+                                            ),
+                                            const AirPlayButton(),
+                                          ],
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                            ],
                           ),
                         ),
                       ),

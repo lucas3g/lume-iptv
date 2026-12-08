@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iptv_player/app.dart';
 
@@ -13,14 +13,17 @@ void main() {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
+        // "Reduzir movimento": sem animações em loop, o pumpAndSettle assenta.
+        tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
         await setUpTestDependencies(withAccount: withAccount);
         await tester.pumpWidget(const IptvApp());
         await tester.pumpAndSettle();
       }
 
-      testWidgets('menu inicial mostra as seções e a playlist ativa', (tester) async {
+      testWidgets('barra lateral mostra as seções e a playlist ativa', (tester) async {
         await pumpApp(tester);
-        for (final label in ['TV ao Vivo', 'Filmes', 'Séries', 'Playlists', 'Configurações']) {
+        for (final label in ['Início', 'Ao vivo', 'Filmes', 'Séries', 'Playlists', 'Configurações']) {
           expect(find.text(label), findsOneWidget);
         }
         expect(find.textContaining('Lista Teste'), findsOneWidget);

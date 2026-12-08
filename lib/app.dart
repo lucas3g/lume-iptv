@@ -1,8 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'core/theme/app_theme.dart';
+import 'core/utils/platform.dart';
+import 'core/widgets/window_frame.dart';
 import 'features/home/presentation/pages/home_page.dart';
+import 'features/home/presentation/pages/mobile_shell.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -12,7 +15,12 @@ class IptvApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'IPTV Player',
+      // Ponte temporária para pacotes que ainda usam package:flutter/material.dart.
+      // ignore: deprecated_member_use
+      builder: (context, child) => MaterialUiCompatibilityBridge(
+        child: isDesktop ? DesktopWindowFrame(child: child!) : child!,
+      ),
+      title: 'Lume IPTV',
       debugShowCheckedModeBanner: false,
       navigatorKey: rootNavigatorKey,
       theme: AppTheme.dark,
@@ -30,7 +38,12 @@ class IptvApp extends StatelessWidget {
           onInvoke: (_) => rootNavigatorKey.currentState?.maybePop(),
         ),
       },
-      home: const HomePage(),
+      // Celular (lado menor < 600): abas; tablet e desktop: barra lateral.
+      // O lado menor não muda ao girar, então o player deitado não troca a tela.
+      home: Builder(
+        builder: (context) =>
+            MediaQuery.sizeOf(context).shortestSide < 600 ? const MobileShell() : const HomePage(),
+      ),
     );
   }
 }
