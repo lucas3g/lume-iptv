@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Desparear DualSense</title>
+<style>body{margin:0;width:1920px;height:1080px;background:#111113;color:#F5F5F7;font:32px sans-serif;padding:80px;box-sizing:border-box}
+h1{font-size:64px;margin:0 0 40px}pre{font-size:26px;white-space:pre-wrap;color:#CFCFD4}</style></head>
+<body><h1>Desparear DualSense</h1><pre id="log"></pre>
+<script>
+// Ferramenta de uso único: esquece (unpair) todo DualSense pareado no Bluetooth da TV. Não mexe em outros aparelhos.
+var BT = 'luna://com.webos.service.bluetooth2/';
+var NAME = /DualSense|Wireless Controller/i;
+function log(s) { document.getElementById('log').textContent += s + '\n'; }
+function call(m, p, cb) {
+  try { var b = new PalmServiceBridge(); b.onservicecallback = function (x) { cb(JSON.parse(x)); }; b.call(BT + m, JSON.stringify(p || {})); }
+  catch (e) { cb({ returnValue: false, errorText: String(e) }); }
+}
+function status(cb) { call('device/getStatus', {}, function (r) { cb((r && r.devices) || [], r); }); }
+status(function (devs, r) {
+  if (!r.returnValue) return log('ERRO lendo Bluetooth: ' + (r.errorText || JSON.stringify(r)));
+  log('Aparelhos pareados: ' + (devs.filter(function (d) { return d.paired; }).map(function (d) { return d.name; }).join(', ') || 'nenhum'));
+  var pads = devs.filter(function (d) { return d.paired && NAME.test(d.name || ''); });
+  if (!pads.length) return log('RESULTADO: nenhum DualSense pareado.');
+  var left = pads.length;
+  pads.forEach(function (d) {
+    log('Desconectando e esquecendo ' + d.name + ' (' + d.address + ')…');
+    call('hid/disconnect', { address: d.address }, function () {
+      call('adapter/unpair', { address: d.address }, function (u) {
+        log(d.name + ': ' + (u.returnValue ? 'esquecido' : 'falhou - ' + (u.errorText || JSON.stringify(u))));
+        if (--left) return;
+        setTimeout(function () {
+          status(function (after) {
+            var still = after.filter(function (x) { return x.paired && NAME.test(x.name || ''); });
+            log(still.length ? 'RESULTADO: ainda pareado: ' + still.map(function (x) { return x.name; }).join(', ') : 'RESULTADO: nenhum DualSense pareado agora.');
+          });
+        }, 1500);
+      });
+    });
+  });
+});
+</script></body></html>

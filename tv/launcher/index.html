@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Lume</title>
+<style>
+@font-face { font-family: 'Geist'; src: url('fonts/Geist.ttf'); font-weight: 100 900; }
+/* Sempre escuro: vidro fumê e texto branco sobre a foto borrada. */
+:root { --ink: #F5F5F7; --mute: rgba(235,235,245,.6); --veil: rgba(14,14,16,.74); --glass: rgba(44,44,48,.5);
+  --edge: rgba(255,255,255,.14); --card: rgba(255,255,255,.08); --ring: #F5F5F7; --up: #30D158; --down: #FF453A; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #111113; color: var(--ink);
+  font-family: 'Geist', sans-serif; -webkit-font-smoothing: antialiased; cursor: none; }
+
+/* Fundo: a foto do destaque em foco, pequena (w300) e borrada; duas camadas em cross-fade */
+/* os fundos guardados no cache ficam ocultos de vez depois do fade (transparentes, ainda pesavam como camadas na GPU) */
+.sky { position: absolute; top: -60px; left: -60px; width: 2040px; height: 1200px; opacity: 0; visibility: hidden;
+  transition: opacity 700ms ease, visibility 0s linear 700ms; will-change: opacity; }
+/* foto borrada: canvas de 255x150 já com o blur aplicado uma vez (ctx.filter), ampliado 8x pela GPU — nada de filter ao vivo */
+canvas.sky { display: block; }
+.sky.on { opacity: 1; visibility: visible; transition: opacity 700ms ease, visibility 0s; }
+.veil { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; background: var(--veil); transition: background 600ms ease; }
+.sky.plain { -webkit-filter: none; filter: none; background: radial-gradient(ellipse 80% 70% at 30% 20%, #2B3440 0%, #15181D 60%, #0B0B0D 100%); }
+
+/* Página inteira sobe quando a gaveta abre (↓ na prateleira) */
+#page { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; transform: translate3d(0,0,0);
+  transition: transform 420ms cubic-bezier(.2,.8,.2,1); }
+#page.open { transform: translate3d(0,-560px,0); }
+
+header { position: absolute; top: 56px; left: 80px; right: 80px; height: 170px; }
+h1 { margin: 0; font-size: 76px; font-weight: 700; letter-spacing: -1.5px; line-height: 1.1; }
+.tabs { position: absolute; left: 0; top: 112px; display: flex; }
+.tab { position: relative; height: 52px; padding: 0 22px; margin-left: -22px; margin-right: 34px; border-radius: 999px;
+  font-size: 32px; font-weight: 500; color: var(--mute); display: flex; align-items: center; transition: color 160ms ease, background 160ms ease; }
+.tab.on { color: var(--ink); font-weight: 600; }
+.tab.focus { background: var(--ink); color: #111113; }
+.buttons { position: absolute; right: 0; top: 14px; display: flex; }
+.round { position: relative; width: 68px; height: 68px; margin-left: 20px; border-radius: 50%; background: var(--glass);
+  border: 1px solid var(--edge); display: flex; align-items: center; justify-content: center; color: var(--ink);
+  box-shadow: 0 6px 18px rgba(0,0,0,.12); transition: transform 180ms ease; }
+.round svg { stroke: currentColor; }
+.round em { position: absolute; top: 80px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 20px; font-weight: 500;
+  white-space: nowrap; opacity: 0; transition: opacity 160ms ease; }
+.round.focus { transform: scale(1.12); background: var(--ink); color: #111113; }
+.round.focus em { opacity: 1; color: var(--ink); }
+.status { position: absolute; right: 0; top: 124px; display: flex; align-items: center; font-size: 24px; font-weight: 500; color: var(--mute);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.status > * + * { margin-left: 26px; }
+.status b { font-weight: 600; color: var(--ink); }
+.status svg { vertical-align: -5px; margin-right: 6px; stroke: currentColor; }
+
+/* Destaques: um grande e dois menores, como no Apple TV */
+.cards { position: absolute; top: 262px; left: 80px; width: 1760px; height: 540px; }
+.card { position: absolute; top: 0; height: 442px; transform: translate3d(0,0,0); transition: transform 240ms cubic-bezier(.2,.8,.2,1); }
+.card .ph { position: absolute; top: 0; left: 0; right: 0; height: 442px; border-radius: 22px; overflow: hidden; background: var(--card);
+  background-size: cover; background-position: center; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+.card .ph::before { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; border-radius: 22px; box-shadow: 0 30px 60px rgba(0,0,0,.35);
+  opacity: 0; transition: opacity 240ms ease; }
+.card.focus .ph::before { opacity: 1; }
+.card .ph::after { content: ''; position: absolute; top: -9px; left: -9px; right: -9px; bottom: -9px; border-radius: 30px; border: 4px solid var(--ring); opacity: 0; transition: opacity 200ms ease; }
+.card .ph { overflow: visible; }
+.card .ph img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 22px; object-fit: cover; }
+/* As três abas ficam montadas, com as fotos já decodificadas; trocar de aba só alterna qual aparece.
+   Sem cross-fade aqui: medido na TV, o fade entre dois conjuntos de fotos grandes custava ~2,5x mais que a troca seca. */
+.cardset { position: absolute; top: 0; left: 0; width: 1760px; height: 540px; display: none; }
+.cardset.on { display: block; }
+.card .kick { position: absolute; left: 28px; top: 26px; padding: 8px 16px; border-radius: 999px; background: rgba(0,0,0,.45); color: #FFF;
+  font-size: 18px; font-weight: 600; letter-spacing: 2px; }
+.card .t { position: absolute; left: 0; right: 0; top: 462px; font-size: 34px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .m { position: absolute; left: 0; right: 0; top: 508px; font-size: 26px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.focus { transform: scale(1.04); z-index: 2; }
+.card.focus .ph::after { opacity: 1; }
+.c0 { left: 0; width: 1040px; }
+.c1 { left: 1080px; width: 320px; }
+.c2 { left: 1440px; width: 320px; }
+.cards.info .card .ph { background: var(--glass); border: 1px solid var(--edge); }
+.swap { transition: opacity 200ms ease; }
+.swap.out { opacity: 0; }
+
+/* Cartões de informação (sem chave TMDB, e na gaveta) */
+.info-box { position: absolute; top: 0; left: 0; right: 0; bottom: 0; padding: 36px 40px; }
+.big-time { font-size: 150px; font-weight: 600; letter-spacing: -4px; line-height: 1; font-variant-numeric: tabular-nums; }
+.big-date { margin-top: 18px; font-size: 34px; color: var(--mute); }
+.lbl { font-size: 22px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--mute); }
+.temp { font-size: 96px; font-weight: 600; letter-spacing: -3px; line-height: 1; }
+.desc { font-size: 26px; color: var(--mute); margin-top: 8px; }
+.hours { position: absolute; left: 40px; right: 40px; bottom: 30px; display: flex; justify-content: space-between; }
+.hour { width: 88px; text-align: center; font-size: 22px; color: var(--mute); }
+.hour svg { display: block; margin: 8px auto; stroke: var(--ink); }
+.hour b { display: block; color: var(--ink); font-size: 26px; font-weight: 600; }
+.sun { font-size: 44px; font-weight: 600; margin: 10px 0 26px; font-variant-numeric: tabular-nums; }
+.coin { display: flex; align-items: baseline; justify-content: space-between; height: 54px; font-size: 28px; font-variant-numeric: tabular-nums; }
+.coin span { font-weight: 500; }
+.coin b { font-weight: 600; margin-left: auto; }
+.coin em { font-style: normal; width: 120px; text-align: right; font-size: 24px; }
+.coin em.up { color: var(--up); }
+.coin em.down { color: var(--down); }
+.note { position: absolute; left: 0; top: 470px; font-size: 24px; color: var(--mute); }
+
+/* Prateleira de vidro: ícones 5:3 na cor de cada marca; o focado cresce 20% */
+.shelf { position: absolute; left: 40px; top: 816px; width: 1840px; height: 206px; border-radius: 62px; background: var(--glass);
+  border: 1px solid var(--edge); box-shadow: 0 20px 50px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08); overflow: hidden; }
+.rail { position: absolute; left: 40px; top: 40px; height: 126px; white-space: nowrap; transform: translate3d(0,0,0);
+  transition: transform 300ms cubic-bezier(.2,.8,.2,1); }
+.tile { position: absolute; top: 0; width: 210px; height: 126px; border-radius: 22px;
+  display: flex; align-items: center; justify-content: center; transform: translate3d(0,0,0);
+  transition: transform 220ms cubic-bezier(.2,.8,.2,1); box-shadow: 0 4px 10px rgba(0,0,0,.15); }
+.tile::before { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; border-radius: 22px; box-shadow: 0 18px 34px rgba(0,0,0,.35);
+  opacity: 0; transition: opacity 220ms ease; }
+.tile.sel::before { opacity: 1; }
+.shelf.dim .tile.sel::before { opacity: 0; }
+.tile img { position: relative; width: 126px; height: 126px; display: block; }
+/* ícone do sistema (desenho transparente): bloco escuro com o desenho inteiro, menor, no meio */
+.tile.glyph img { width: 88px; height: 88px; }
+.tile b { position: relative; }
+.tile b { font-size: 44px; font-weight: 700; letter-spacing: -1px; }
+.tile.sel { transform: scale(1.2); z-index: 2; }
+.shelf.dim .tile.sel { transform: scale(1.06); }
+.appname { position: absolute; left: 0; right: 0; top: 1032px; text-align: center; font-size: 24px; font-weight: 500; color: var(--mute);
+  opacity: 0; transition: opacity 180ms ease; }
+.appname.on { opacity: 1; }
+
+/* Gaveta: entradas, atalhos, clima das próximas horas e cotações */
+.drawer { position: absolute; left: 80px; top: 1078px; width: 1760px; height: 560px; opacity: 0; transition: opacity 300ms ease; }
+#page.open .drawer { opacity: 1; }
+.drawer .row-title { font-size: 26px; font-weight: 600; color: var(--mute); }
+.drow { position: absolute; top: 44px; left: 0; height: 126px; display: flex; }
+.dtile { position: relative; width: 250px; height: 126px; margin-right: 40px; border-radius: 22px; background: var(--glass); border: 1px solid var(--edge);
+  padding: 20px 22px; transform: translate3d(0,0,0); transition: transform 200ms ease; }
+.dtile b { display: block; font-size: 26px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dtile span { display: block; margin-top: 8px; font-size: 21px; color: var(--mute); }
+.dtile i { position: absolute; right: 20px; top: 24px; width: 12px; height: 12px; border-radius: 50%; background: rgba(128,128,128,.5); }
+.dtile i.live { background: #30D158; }
+.dtile.focus { transform: scale(1.08); background: var(--ink); color: #111113; }
+.dtile.focus span { color: inherit; opacity: .7; }
+.dcards { position: absolute; top: 190px; left: 0; height: 300px; }
+.dcard { position: absolute; top: 0; height: 300px; border-radius: 26px; background: var(--glass); border: 1px solid var(--edge); }
+.dc-weather { left: 0; width: 840px; }
+.dc-weather .temp { font-size: 80px; }
+.dc-weather .hours { bottom: 20px; }
+.dc-weather .hour svg { margin: 4px auto; }
+.dc-sun { left: 880px; width: 300px; }
+.dc-coins { left: 1220px; width: 540px; }
+
+/* Protetor de tela: fotos dos destaques em tela cheia, zoom lento, relógio grande */
+#saver { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; background: #000; opacity: 0; visibility: hidden;
+  transition: opacity 1200ms ease, visibility 0s linear 1200ms; z-index: 20; overflow: hidden; color: #FFF; }
+#saver.on { opacity: 1; visibility: visible; transition: opacity 1200ms ease; }
+.slide { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; background-size: cover; background-position: center; opacity: 0;
+  transition: opacity 3000ms ease; }
+.slide.on { opacity: 1; }
+.slide.zin { -webkit-animation: zin 32s linear forwards; animation: zin 32s linear forwards; }
+.slide.zout { -webkit-animation: zout 32s linear forwards; animation: zout 32s linear forwards; }
+@-webkit-keyframes zin { from { -webkit-transform: scale(1); } to { -webkit-transform: scale(1.1) translate3d(-20px,-10px,0); } }
+@keyframes zin { from { transform: scale(1); } to { transform: scale(1.1) translate3d(-20px,-10px,0); } }
+@-webkit-keyframes zout { from { -webkit-transform: scale(1.1) translate3d(20px,10px,0); } to { -webkit-transform: scale(1); } }
+@keyframes zout { from { transform: scale(1.1) translate3d(20px,10px,0); } to { transform: scale(1); } }
+.saver-aurora { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px;
+  background: radial-gradient(ellipse 60% 50% at 25% 30%, #1E3A5F 0%, rgba(0,0,0,0) 70%), radial-gradient(ellipse 50% 60% at 80% 70%, #3B1F4F 0%, rgba(0,0,0,0) 70%), #050507; }
+.scrim-r { position: absolute; top: 0; right: 0; width: 1100px; height: 520px; background: radial-gradient(ellipse 80% 90% at 100% 0%, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 70%); }
+.scrim-b { position: absolute; left: 0; bottom: 0; width: 1920px; height: 420px; background: linear-gradient(0deg, rgba(0,0,0,.65) 0%, rgba(0,0,0,0) 100%); }
+.s-clock { position: absolute; right: 80px; top: 70px; text-align: right; text-shadow: 0 4px 30px rgba(0,0,0,.35); }
+.s-clock .d { font-size: 34px; font-weight: 500; opacity: .9; }
+.s-clock .h { font-size: 200px; font-weight: 600; letter-spacing: -6px; line-height: 1; font-variant-numeric: tabular-nums; }
+.s-cap { position: absolute; left: 80px; bottom: 72px; width: 1100px; }
+.s-cap .k { font-size: 22px; font-weight: 600; letter-spacing: 3px; opacity: .85; }
+.s-cap .t { font-size: 64px; font-weight: 700; letter-spacing: -1px; margin-top: 10px; }
+.s-cap .m { font-size: 28px; opacity: .85; margin-top: 8px; }
+
+.toast { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); padding: 16px 30px; border-radius: 999px; z-index: 30;
+  background: var(--ink); color: #111113; font-size: 24px; font-weight: 500; opacity: 0; transition: opacity 200ms ease; }
+.toast.on { opacity: 1; }
+
+/* Aviso do timer para dormir e do lembrete: por cima de tudo (menu, player, protetor); anima só transform/opacity */
+.notice { position: absolute; right: 80px; bottom: 80px; width: 640px; padding: 28px 34px 30px; border-radius: 28px; z-index: 40;
+  background: rgba(30,30,34,.94); border: 1px solid rgba(255,255,255,.16); box-shadow: 0 30px 80px rgba(0,0,0,.55); color: #F5F5F7;
+  opacity: 0; visibility: hidden; transform: translate3d(0,24px,0); transition: opacity 200ms ease, transform 260ms cubic-bezier(.2,.8,.2,1), visibility 0s linear 260ms; }
+.notice.on { opacity: 1; visibility: visible; transform: translate3d(0,0,0); transition: opacity 200ms ease, transform 260ms cubic-bezier(.2,.8,.2,1), visibility 0s; }
+.notice-k { font-size: 20px; font-weight: 600; letter-spacing: 2px; color: rgba(235,235,245,.65); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.notice-t { margin-top: 10px; font-size: 38px; font-weight: 700; letter-spacing: -.5px; font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.notice-h { margin-top: 12px; font-size: 22px; color: rgba(235,235,245,.75); }
+.notice-bar { margin-top: 20px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.14); overflow: hidden; }
+.notice-bar i { display: block; height: 8px; background: #FF9F0A; transform-origin: 0 0; transition: transform 1000ms linear; }
+
+/* Selo nos destaques: está na playlist (toca aqui) ou não (abre o app do serviço) */
+.card .badge { position: absolute; top: 26px; right: 28px; padding: 8px 16px 8px 12px; border-radius: 999px; font-size: 18px; font-weight: 700;
+  letter-spacing: 1px; display: flex; align-items: center; }
+.card .badge svg { margin-right: 8px; }
+.card .badge.in { background: #30D158; color: #0B2914; }
+.card .badge.out { background: rgba(20,20,22,.8); border: 1px solid rgba(255,255,255,.3); color: #F5F5F7; font-weight: 600; padding: 7px 14px; }
+.c1 .badge, .c2 .badge { top: 18px; left: 18px; right: auto; font-size: 15px; padding: 6px 12px 6px 10px; }
+.c1 .badge.out, .c2 .badge.out { padding: 5px 11px; }
+.card.out .ph img { opacity: .62; }
+.tile.iptv { background: #0A84FF; flex-direction: column; color: #FFF; font-size: 22px; font-weight: 600; }
+.tile.iptv svg { margin-bottom: 6px; }
+/* aba Fixados: pôsteres 2:3 numa fileira que rola */
+.pinrow { position: absolute; left: 0; top: 0; height: 540px; transition: transform 300ms cubic-bezier(.2,.8,.2,1); }
+.cardset.pins { overflow: visible; }
+.card.pc { width: 295px; transition: transform 240ms cubic-bezier(.2,.8,.2,1), opacity 200ms ease; }
+.card.pc.gone { opacity: 0; }
+.card.pc .t { font-size: 26px; }
+.pinrow .note { position: absolute; left: 0; top: 0; width: 1760px; }
+
+/* MARK: Menu IPTV — sempre escuro, por cima de tudo.
+   Fluidez: rolagem, destaque, sombra e anel animam só transform/opacity; o blur do fundo é um canvas minúsculo pré-borrado
+   ampliado pela GPU; as sombras grandes são estáticas (pintadas uma vez) e só a opacidade delas muda. */
+#iptv { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; background: #111113; color: #F5F5F7; z-index: 10; display: none;
+  overflow: hidden; opacity: 0; transform: scale(1.015); transition: opacity 260ms ease, transform 320ms cubic-bezier(.2,.8,.2,1); }
+#iptv.on { display: block; }
+#iptv.in { opacity: 1; transform: scale(1); }
+body.iptv-open #page, body.iptv-open .sky, body.iptv-open .veil { visibility: hidden; }
+.nt { transition: none !important; }
+
+.iv-amb { position: absolute; left: 0; top: 0; width: 96px; height: 54px; transform: scale(20); transform-origin: 0 0; opacity: 0;
+  visibility: hidden; transition: opacity 700ms ease, visibility 0s linear 700ms; will-change: opacity; }
+.iv-amb.on { opacity: .9; visibility: visible; transition: opacity 700ms ease, visibility 0s; }
+.iv-ambveil { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+  background: radial-gradient(ellipse 90% 80% at 50% 40%, rgba(17,17,19,.55) 0%, rgba(17,17,19,.86) 100%); }
+
+@-webkit-keyframes ivFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ivFade { from { opacity: 0; } to { opacity: 1; } }
+@-webkit-keyframes ivRise { from { opacity: 0; -webkit-transform: translate3d(0,18px,0); } to { opacity: 1; -webkit-transform: none; } }
+@keyframes ivRise { from { opacity: 0; transform: translate3d(0,18px,0); } to { opacity: 1; transform: none; } }
+.enter { -webkit-animation: ivFade 300ms ease both; animation: ivFade 300ms ease both; }
+#ivDetail.enter, #ivPvInfo.enter { -webkit-animation: ivRise 380ms cubic-bezier(.2,.8,.2,1) both; animation: ivRise 380ms cubic-bezier(.2,.8,.2,1) both; }
+
+.iv-head { position: absolute; left: 80px; top: 48px; height: 80px; display: flex; align-items: center; }
+.iv-brand { font-size: 44px; font-weight: 700; letter-spacing: -1px; margin-right: 36px; }
+.iv-tab { height: 52px; padding: 0 24px; margin-right: 12px; border-radius: 999px; font-size: 28px; font-weight: 500; color: rgba(235,235,245,.6);
+  display: flex; align-items: center; transition: background 160ms ease, color 160ms ease, transform 200ms ease; }
+.iv-tab.on { color: #F5F5F7; font-weight: 600; background: rgba(255,255,255,.14); }
+.iv-tab.focus { background: #F5F5F7; color: #111113; transform: scale(1.06); box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.iv-stat { position: absolute; right: 80px; top: 74px; font-size: 24px; color: rgba(235,235,245,.6); }
+
+.iv-catbox { position: absolute; left: 80px; top: 160px; width: 380px; bottom: 60px; overflow: hidden; }
+#ivCats { position: absolute; left: 0; top: 0; width: 100%; transition: transform 260ms cubic-bezier(.2,.8,.2,1); will-change: transform; }
+#ivCatHi { position: absolute; left: 0; top: 0; width: 100%; height: 62px; border-radius: 16px; background: rgba(255,255,255,.1);
+  transition: transform 220ms cubic-bezier(.2,.8,.2,1), background 160ms ease; will-change: transform; }
+#ivCatHi.focus { background: #F5F5F7; box-shadow: 0 10px 28px rgba(0,0,0,.45); }
+.iv-cat { position: absolute; left: 0; top: 0; width: 100%; height: 62px; padding: 0 22px; display: flex; align-items: center; justify-content: space-between;
+  font-size: 26px; font-weight: 500; color: rgba(235,235,245,.72); }
+.iv-cat span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-cat b { font-weight: inherit; }
+.iv-cat.mq span { text-overflow: clip; }
+.iv-cat.mq b { display: inline-block; -webkit-animation: catmq 7s ease-in-out 800ms infinite alternate; animation: catmq 7s ease-in-out 800ms infinite alternate; }
+@-webkit-keyframes catmq { 0%, 15% { -webkit-transform: translate3d(0,0,0); } 85%, 100% { -webkit-transform: translate3d(var(--mq),0,0); } }
+@keyframes catmq { 0%, 15% { transform: translate3d(0,0,0); } 85%, 100% { transform: translate3d(var(--mq),0,0); } }
+.iv-cat i { font-style: normal; font-size: 20px; opacity: .6; margin-left: 12px; }
+.iv-cat.on { color: #F5F5F7; font-weight: 600; }
+#iptv.f-cats .iv-cat.on { color: #111113; }
+#ivSearch { position: absolute; left: 80px; top: 150px; width: 380px; height: 66px; border: 0; border-radius: 16px; padding: 0 20px; z-index: 3;
+  background: #F5F5F7; color: #111113; font: 500 26px 'Geist', sans-serif; display: none; outline: none; box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+#iptv.searching #ivSearch { display: block; }
+
+.iv-msg { position: absolute; left: 10px; right: 10px; top: 30px; font-size: 26px; color: rgba(235,235,245,.6); }
+.iv-spin { position: absolute; left: 50%; top: 260px; width: 56px; height: 56px; margin-left: -28px; border-radius: 50%; border: 5px solid rgba(255,255,255,.18);
+  border-top-color: #F5F5F7; display: none; -webkit-animation: plspin 900ms linear infinite; animation: plspin 900ms linear infinite; }
+#iptv.loading .iv-spin { display: block; }
+
+.iv-live, .iv-grid, .iv-detail { display: none; }
+#iptv.v-live .iv-live, #iptv.v-grid .iv-grid { display: block; }
+#iptv.detail .iv-live, #iptv.detail .iv-grid, #iptv.detail .iv-catbox, #iptv.detail .iv-head, #iptv.detail .iv-stat { display: none; }
+#iptv.detail .iv-detail { display: block; }
+
+/* vidro: fundo translúcido sobre a arte borrada + sombra grande estática */
+.iv-glass { background: rgba(36,36,40,.55); border: 1px solid rgba(255,255,255,.12);
+  box-shadow: 0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08); }
+.iv-listbox { position: absolute; left: 490px; top: 160px; width: 540px; bottom: 60px; border-radius: 28px; overflow: hidden; }
+#ivList { position: absolute; left: 14px; right: 14px; top: 14px; bottom: 54px; overflow: hidden; }
+#ivListTrack { position: absolute; left: 0; top: 0; width: 100%; transition: transform 240ms cubic-bezier(.2,.8,.2,1); will-change: transform; }
+#ivListHi { position: absolute; left: 0; top: 0; width: 100%; height: 84px; border-radius: 16px; background: rgba(255,255,255,.07);
+  transition: transform 200ms cubic-bezier(.2,.8,.2,1), background 160ms ease; will-change: transform; }
+#ivListHi.focus { background: rgba(255,255,255,.18); box-shadow: inset 0 0 0 3px #F5F5F7, 0 12px 30px rgba(0,0,0,.35); }
+.iv-ch { position: absolute; left: 0; top: 0; width: 100%; height: 84px; padding: 0 16px; display: flex; align-items: center; }
+.iv-num { min-width: 54px; padding-right: 6px; font-size: 22px; opacity: .6; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.iv-logo { width: 86px; height: 54px; border-radius: 10px; background: rgba(255,255,255,.1); display: flex; align-items: center; justify-content: center;
+  overflow: hidden; flex-shrink: 0; }
+/* sem fade nas imagens das listas: cada uma animando opacidade vira camada própria, e 30 de uma vez travavam a TV */
+.iv-logo img { max-width: 78px; max-height: 46px; opacity: 0; }
+.iv-logo img.ld { opacity: 1; }
+.iv-chn { flex: 1; min-width: 0; margin-left: 16px; font-size: 26px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-ch.playing .iv-chn, .iv-ch.playing .iv-num { color: #30D158; opacity: 1; }
+.iv-ch .iv-fav { display: none; margin-left: 12px; font-size: 24px; color: #FFD60A; flex-shrink: 0; }
+.iv-ch.fav .iv-fav { display: block; }
+.iv-listpos { position: absolute; right: 26px; bottom: 16px; font-size: 20px; color: rgba(235,235,245,.6); }
+.iv-pv { position: absolute; left: 1060px; top: 160px; right: 80px; bottom: 60px; }
+.iv-pvbox { position: relative; height: 462px; border-radius: 22px; background: #000; box-shadow: 0 30px 70px rgba(0,0,0,.6); }
+.iv-pvbox span { position: absolute; left: 0; right: 0; top: 210px; text-align: center; font-size: 24px; color: rgba(235,235,245,.5); }
+.iv-pvk { margin-top: 24px; display: flex; justify-content: space-between; font-size: 22px; font-weight: 600; letter-spacing: 2px; color: rgba(235,235,245,.6); }
+.iv-pvk em { font-style: normal; letter-spacing: 0; font-weight: 500; }
+.iv-pvt { margin-top: 8px; font-size: 40px; font-weight: 700; letter-spacing: -.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-pvn { margin-top: 6px; height: 34px; font-size: 26px; color: rgba(235,235,245,.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-bar { margin-top: 12px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.14); overflow: hidden; }
+.iv-bar i { display: block; height: 8px; background: #F5F5F7; transform-origin: 0 0; transform: scaleX(0); transition: transform 400ms ease; }
+.iv-times { margin-top: 8px; height: 24px; display: flex; justify-content: space-between; font-size: 20px; color: rgba(235,235,245,.6); }
+.iv-epg { margin-top: 18px; border-radius: 22px; padding: 18px 24px; }
+.iv-epg-k { font-size: 20px; font-weight: 600; letter-spacing: 2px; color: rgba(235,235,245,.6); margin-bottom: 6px; }
+.iv-epg-r { height: 38px; line-height: 38px; font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-epg-r span { display: inline-block; width: 86px; color: rgba(235,235,245,.6); font-variant-numeric: tabular-nums; }
+/* → na lista de canais: foco na grade "A SEGUIR"; OK marca o lembrete (sino) */
+.iv-epg { transition: border-color 200ms ease; }
+.iv-epg.focus { border-color: rgba(255,255,255,.45); }
+.iv-epg-r { position: relative; margin: 0 -12px; padding: 0 44px 0 12px; border-radius: 10px; }
+.iv-epg.focus .iv-epg-r.on { background: rgba(255,255,255,.9); color: #111113; }
+.iv-epg.focus .iv-epg-r.on span { color: rgba(17,17,19,.6); }
+.iv-epg-r svg { display: none; position: absolute; right: 12px; top: 8px; }
+.iv-epg-r.rem svg { display: block; }
+.iv-epg-r.rem { color: #FFD60A; }
+.iv-epg.focus .iv-epg-r.on.rem { color: #111113; }
+
+/* 20 px de folga dos lados para o foco (escala + anel) não ser cortado */
+.iv-grid { position: absolute; left: 480px; top: 160px; right: 60px; bottom: 0; overflow: hidden; }
+.iv-glabel { padding-left: 20px; font-size: 22px; font-weight: 600; letter-spacing: 2px; color: rgba(235,235,245,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ivGridIn { position: absolute; left: 20px; right: 20px; top: 70px; bottom: 0; }
+#ivGridTrack { position: absolute; left: 0; top: 0; width: 100%; transition: transform 300ms cubic-bezier(.2,.8,.2,1); will-change: transform; }
+.iv-card { position: absolute; left: 0; top: 0; width: 200px; }
+/* o pôster cresce no foco; sombra funda e anel são camadas prontas que só mudam de opacidade */
+.iv-po, .iv-eth { position: relative; border-radius: 16px; background: #2C2C30; box-shadow: 0 8px 20px rgba(0,0,0,.35);
+  transition: transform 240ms cubic-bezier(.2,.8,.2,1); }
+.iv-po { width: 200px; height: 300px; }
+.iv-po::before, .iv-eth::before { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 16px;
+  box-shadow: 0 30px 60px rgba(0,0,0,.7); opacity: 0; transition: opacity 240ms ease; }
+.iv-po::after, .iv-eth::after { content: ''; position: absolute; left: -9px; top: -9px; right: -9px; bottom: -9px; border-radius: 24px;
+  border: 4px solid #F5F5F7; opacity: 0; transition: opacity 200ms ease; }
+.iv-card.focus .iv-po, .iv-ep.focus .iv-eth { transform: scale(1.07); }
+.iv-card.focus .iv-po::before, .iv-card.focus .iv-po::after, .iv-ep.focus .iv-eth::before, .iv-ep.focus .iv-eth::after { opacity: 1; }
+.iv-card.focus { z-index: 2; }
+.iv-po img, .iv-eth img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 16px; object-fit: cover;
+  opacity: 0; }
+.iv-po img.ld, .iv-eth img.ld { opacity: 1; }
+.iv-pt { position: absolute; left: 14px; right: 14px; bottom: 16px; font-size: 22px; font-weight: 600; }
+.iv-rate { position: absolute; left: 10px; top: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.6); font-size: 16px; font-weight: 600; }
+.iv-po .iv-fav { display: none; position: absolute; right: 10px; top: 10px; width: 34px; height: 34px; border-radius: 50%; background: rgba(0,0,0,.6);
+  color: #FFD60A; font-size: 20px; line-height: 34px; text-align: center; }
+.iv-card.fav .iv-fav { display: block; }
+.iv-prog { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.3); overflow: hidden; }
+.iv-prog i { display: block; height: 6px; background: #F5F5F7; transform-origin: 0 0; }
+.iv-ep .iv-prog, .iv-ep .iv-seen { display: none; }
+.iv-ep.prog .iv-prog, .iv-ep.seen .iv-seen { display: block; }
+.iv-seen { position: absolute; right: 10px; top: 10px; padding: 4px 12px; border-radius: 999px; background: rgba(0,0,0,.65); font-size: 17px; font-weight: 600; }
+.iv-ep.seen img.ld { opacity: .55; }
+.iv-t { margin-top: 14px; font-size: 22px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-y { height: 24px; font-size: 19px; color: rgba(235,235,245,.6); }
+.iv-t, .iv-y { transition: transform 240ms cubic-bezier(.2,.8,.2,1); }
+/* o pôster cresce 7% no foco: o texto desce junto para não ficar por baixo */
+.iv-card.focus .iv-t, .iv-card.focus .iv-y { transform: translate3d(0,14px,0); }
+.iv-ep.focus .iv-t, .iv-ep.focus .iv-y { transform: translate3d(0,12px,0); }
+.iv-card.focus .iv-t { color: #FFF; }
+
+#ivDBack { position: absolute; right: 0; top: 0; width: 1240px; height: 700px; overflow: hidden; }
+#ivDBackImg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; opacity: 0;
+  transition: opacity 500ms ease; -webkit-animation: kb 30s ease-out both; animation: kb 30s ease-out both; }
+#ivDBackImg.ld { opacity: 1; }
+@-webkit-keyframes kb { from { -webkit-transform: scale(1.08); } to { -webkit-transform: scale(1); } }
+@keyframes kb { from { transform: scale(1.08); } to { transform: scale(1); } }
+.iv-dfade1 { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+  background: linear-gradient(90deg, rgba(17,17,19,.94) 30%, rgba(17,17,19,.5) 65%, rgba(17,17,19,.1) 100%); }
+.iv-dfade2 { position: absolute; left: 0; top: 520px; width: 1920px; height: 560px; background: linear-gradient(180deg, rgba(17,17,19,0) 0%, rgba(17,17,19,.9) 45%); }
+.iv-dinfo { position: absolute; left: 80px; top: 90px; width: 900px; }
+.iv-dk { font-size: 22px; font-weight: 600; letter-spacing: 2px; color: rgba(235,235,245,.6); }
+#ivDTitle { margin: 12px 0 0; font-size: 80px; font-weight: 700; letter-spacing: -2px; line-height: 1.05; max-height: 170px; overflow: hidden;
+  text-shadow: 0 6px 30px rgba(0,0,0,.5); }
+.iv-dm { margin-top: 18px; font-size: 26px; color: rgba(235,235,245,.75); }
+.iv-dp { margin-top: 20px; font-size: 26px; line-height: 1.45; color: rgba(235,235,245,.8); max-height: 151px; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+#ivDBtns { margin-top: 30px; display: flex; }
+.iv-btn { flex: none; white-space: nowrap; height: 72px; padding: 0 32px; margin-right: 18px; border-radius: 999px; background: rgba(44,44,48,.6); border: 1px solid rgba(255,255,255,.14);
+  font-size: 26px; font-weight: 500; display: flex; align-items: center; transition: transform 200ms cubic-bezier(.2,.8,.2,1); }
+.iv-btn svg { margin-right: 12px; }
+.iv-btn.primary { background: rgba(255,255,255,.22); font-weight: 600; }
+.iv-btn.focus { background: #F5F5F7; color: #111113; transform: scale(1.07); box-shadow: 0 14px 34px rgba(0,0,0,.5); }
+#ivDSeasons { position: absolute; left: 60px; right: 0; top: 652px; height: 64px; overflow: hidden; }
+#ivDSeasonsIn { position: absolute; left: 20px; top: 8px; display: flex; white-space: nowrap; transition: transform 280ms cubic-bezier(.2,.8,.2,1); will-change: transform; }
+.iv-season { flex: none; height: 48px; padding: 0 22px; margin-right: 10px; border-radius: 999px; font-size: 24px; font-weight: 500; color: rgba(235,235,245,.6);
+  display: flex; align-items: center; transition: transform 200ms ease; }
+.iv-season.on { background: rgba(255,255,255,.16); color: #F5F5F7; font-weight: 600; }
+.iv-season.focus { background: #F5F5F7; color: #111113; transform: scale(1.06); }
+#ivDEps { position: absolute; left: 60px; right: 0; top: 730px; height: 340px; overflow: hidden; }
+#ivDEpsIn { position: absolute; left: 20px; top: 18px; height: 300px; width: 100%; }
+.iv-eps-s { position: absolute; left: 0; top: 0; height: 300px; width: 100%; transition: transform 280ms cubic-bezier(.2,.8,.2,1); will-change: transform; }
+.iv-ep { position: absolute; left: 0; top: 0; width: 380px; }
+.iv-eth { width: 380px; height: 214px; }
+
+/* MARK: Player */
+#player { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #000; z-index: 15; display: none; overflow: hidden; color: #F5F5F7; }
+#player.on { display: block; }
+#player.preview { left: 1060px; top: 160px; width: 780px; height: 462px; border-radius: 22px; }
+#vid { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.pl-ov { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0; transition: opacity 300ms ease; will-change: opacity; }
+#player.full.ov .pl-ov { opacity: 1; }
+#player.preview .pl-ov, #player.preview .pl-next, #player.preview .pl-flash { display: none; }
+.pl-gt { position: absolute; left: 0; top: 0; width: 1920px; height: 260px; background: linear-gradient(180deg, rgba(0,0,0,.7), rgba(0,0,0,0)); }
+.pl-gb { position: absolute; left: 0; bottom: 0; width: 1920px; height: 380px; background: linear-gradient(0deg, rgba(0,0,0,.85), rgba(0,0,0,0)); }
+.pl-top { position: absolute; left: 80px; right: 80px; top: 56px; display: flex; align-items: center; }
+.pl-back { width: 60px; height: 60px; border-radius: 50%; background: rgba(44,44,48,.6); border: 1px solid rgba(255,255,255,.2); display: flex;
+  align-items: center; justify-content: center; margin-right: 24px; flex-shrink: 0; }
+.pl-tt { min-width: 0; flex: 1; }
+#plKick { font-size: 22px; font-weight: 600; letter-spacing: 2px; color: rgba(235,235,245,.7); }
+#plTitle { font-size: 38px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-live { display: none; margin-right: 18px; padding: 6px 14px; border-radius: 999px; background: #FF453A; color: #FFF; font-size: 18px; font-weight: 700; letter-spacing: 1px; }
+#player.live .pl-live { display: block; }
+#plRes { margin-right: 18px; padding: 5px 12px; border-radius: 999px; border: 2px solid rgba(235,235,245,.5); color: rgba(235,235,245,.85); font-size: 18px; font-weight: 700; letter-spacing: 1px; }
+#plRes:empty { display: none; }
+#plSleep { margin-right: 18px; font-size: 22px; font-weight: 600; color: rgba(235,235,245,.8); }
+#plSleep:empty { display: none; }
+#plClock { font-size: 26px; font-weight: 500; color: rgba(235,235,245,.8); font-variant-numeric: tabular-nums; }
+.pl-bot { position: absolute; left: 80px; right: 80px; bottom: 64px; }
+.pl-bar { position: relative; width: 1760px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.25); }
+#plBuf { position: absolute; left: 0; top: 0; width: 1760px; height: 10px; border-radius: 5px; background: rgba(120,180,255,.75); transform-origin: 0 0; transform: scaleX(0); }
+#plFill { position: absolute; left: 0; top: 0; width: 1760px; height: 10px; border-radius: 5px; background: #F5F5F7; transform-origin: 0 0; transform: scaleX(0); }
+#plKnob { position: absolute; left: -14px; top: -9px; width: 28px; height: 28px; border-radius: 50%; background: #F5F5F7; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+.pl-times { margin-top: 14px; display: flex; justify-content: space-between; font-size: 24px; font-variant-numeric: tabular-nums; color: rgba(235,235,245,.8); }
+#plBufT { color: rgba(120,180,255,.95); }
+#plBufT:empty { display: none; }
+#player.live .pl-bar, #player.live .pl-times { display: none; }
+#plHint { margin-top: 22px; font-size: 22px; color: rgba(235,235,245,.7); }
+.pl-mid { position: absolute; left: 894px; top: 474px; width: 132px; height: 132px; border-radius: 50%; background: rgba(0,0,0,.45);
+  border: 2px solid rgba(255,255,255,.4); display: none; align-items: center; justify-content: center; }
+#player.paused .pl-mid { display: flex; }
+#player.scrub .pl-mid { display: none; }
+#plBub { display: none; position: absolute; left: 14px; bottom: 44px; padding: 10px 20px; border-radius: 14px;
+  background: rgba(245,245,247,.95); color: #111113; font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+#player.scrub #plBub { display: block; }
+.pl-spin { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 50%;
+  border: 6px solid rgba(255,255,255,.25); border-top-color: #F5F5F7; display: none; -webkit-animation: plspin 900ms linear infinite; animation: plspin 900ms linear infinite; }
+#player.wait .pl-spin { display: block; }
+#player.err .pl-spin { display: none; }
+@-webkit-keyframes plspin { to { -webkit-transform: rotate(360deg); } }
+@keyframes plspin { to { transform: rotate(360deg); } }
+#plMsg { position: absolute; left: 0; right: 0; top: 50%; margin-top: -20px; text-align: center; font-size: 30px; font-weight: 500; display: none; }
+#player.preview #plMsg { font-size: 24px; }
+#player.err #plMsg { display: block; }
+.pl-next { position: absolute; right: 80px; bottom: 200px; width: 520px; padding: 22px 26px; border-radius: 18px; background: rgba(44,44,48,.85);
+  border: 1px solid rgba(255,255,255,.2); display: none; }
+#player.next .pl-next { display: block; }
+#plNextK { font-size: 18px; font-weight: 600; letter-spacing: 1.5px; color: rgba(235,235,245,.7); }
+#plNextT { margin-top: 6px; font-size: 26px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-flash { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); padding: 14px 28px; border-radius: 999px; background: rgba(44,44,48,.9);
+  font-size: 24px; font-weight: 500; opacity: 0; transition: opacity 200ms ease; }
+.pl-flash.on { opacity: 1; }
+
+/* MARK: Número do canal — quadro de vidro no canto, por cima do menu e do player; anima só transform/opacity */
+#chNum { position: absolute; right: 80px; top: 60px; width: 460px; padding: 26px 32px 0; border-radius: 28px; z-index: 25; overflow: hidden;
+  background: rgba(36,36,40,.96); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 30px 80px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08);
+  color: #F5F5F7; opacity: 0; visibility: hidden; transform: translate3d(0,-16px,0) scale(.96);
+  transition: opacity 180ms ease, transform 240ms cubic-bezier(.2,.8,.2,1), visibility 0s linear 240ms; }
+#chNum.on { opacity: 1; visibility: visible; transform: translate3d(0,0,0) scale(1); transition: opacity 180ms ease, transform 240ms cubic-bezier(.2,.8,.2,1), visibility 0s; }
+.cn-k { font-size: 20px; font-weight: 600; letter-spacing: 3px; color: rgba(235,235,245,.6); }
+#chNumD { height: 128px; margin-top: 4px; display: flex; align-items: center; font-variant-numeric: tabular-nums; }
+#chNumD b { display: block; width: 76px; font-size: 116px; font-weight: 700; line-height: 128px; text-align: center; }
+#chNumD b.pop { -webkit-animation: cnpop 220ms cubic-bezier(.2,.8,.2,1); animation: cnpop 220ms cubic-bezier(.2,.8,.2,1); }
+#chNumD i { display: block; width: 52px; height: 8px; margin: 70px 12px 0; border-radius: 4px; background: rgba(255,255,255,.22); }
+@-webkit-keyframes cnpop { from { -webkit-transform: translate3d(0,14px,0) scale(.7); opacity: 0; } }
+@keyframes cnpop { from { transform: translate3d(0,14px,0) scale(.7); opacity: 0; } }
+.cn-c { height: 62px; margin-top: 10px; display: flex; align-items: center; }
+#chNumLogo { width: 78px; height: 48px; margin-right: 16px; border-radius: 10px; background: rgba(255,255,255,.1); display: none;
+  align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+#chNumLogo img { max-width: 70px; max-height: 40px; opacity: 0; }
+#chNumLogo img.ld { opacity: 1; }
+#chNum.hit #chNumLogo { display: flex; }
+#chNumName { flex: 1; min-width: 0; font-size: 26px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(235,235,245,.6); }
+#chNum.hit #chNumName { color: #F5F5F7; }
+#chNum.miss #chNumName { color: #FF453A; }
+#chNum.miss #chNumD b { color: rgba(235,235,245,.45); }
+.cn-bar { height: 6px; margin: 20px -32px 0; background: rgba(255,255,255,.08); }
+#chNumBar { display: block; height: 6px; background: #30D158; transform-origin: 0 0; transform: scaleX(0); transition: transform 2000ms linear; }
+#chNum.miss #chNumBar { background: #FF453A; }
+</style>
+</head>
+<body>
+<div class="sky plain on" id="skyA"></div>
+<div class="veil"></div>
+
+<div id="page">
+  <header>
+    <h1 id="title">Para você</h1>
+    <div class="tabs" id="tabs">
+      <div class="tab on" data-kind="">Explorar</div>
+      <div class="tab" data-kind="movie">Filmes</div>
+      <div class="tab" data-kind="tv">Séries</div>
+      <div class="tab" data-kind="pins">Fixados</div>
+    </div>
+    <div class="buttons" id="buttons">
+      <div class="round" data-btn="iptv"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><em>TV e playlist</em></div>
+      <div class="round" data-btn="inputs"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4"/><rect x="7" y="8.5" width="8" height="7" rx="1.5"/><path d="M15 10.5h4M15 13.5h4"/></svg><em>Entradas</em></div>
+      <div class="round" data-btn="settings"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><em>Configurações</em></div>
+    </div>
+    <div class="status" id="status"></div>
+  </header>
+
+  <section class="cards" id="cards"></section>
+
+  <div class="shelf" id="shelf"><div class="rail" id="rail"></div></div>
+  <div class="appname" id="appname"></div>
+
+  <section class="drawer" id="drawer">
+    <div class="row-title">Entradas e atalhos</div>
+    <div class="drow" id="drow"></div>
+    <div class="dcards">
+      <div class="dcard dc-weather" id="dcWeather"></div>
+      <div class="dcard dc-sun" id="dcSun"></div>
+      <div class="dcard dc-coins" id="dcCoins"></div>
+    </div>
+  </section>
+</div>
+
+<div id="saver">
+  <div class="saver-aurora"></div>
+  <div id="slides"></div>
+  <div class="scrim-r"></div>
+  <div class="scrim-b"></div>
+  <div class="s-clock"><div class="d" id="sDate"></div><div class="h" id="sTime"></div></div>
+  <div class="s-cap swap" id="sCap"><div class="k" id="sKick"></div><div class="t" id="sTitle"></div><div class="m" id="sMeta"></div></div>
+</div>
+
+<div id="iptv">
+  <canvas class="iv-amb" id="ivAmbA"></canvas>
+  <canvas class="iv-amb" id="ivAmbB"></canvas>
+  <div class="iv-ambveil"></div>
+  <div class="iv-head">
+    <span class="iv-brand">IPTV</span>
+    <div class="iv-tab">TV ao vivo</div>
+    <div class="iv-tab">Filmes</div>
+    <div class="iv-tab">Séries</div>
+  </div>
+  <div class="iv-stat" id="ivStat"></div>
+  <input id="ivSearch" type="text" placeholder="Nome do título ou canal" autocomplete="off">
+  <div class="iv-catbox"><div id="ivCats"><div id="ivCatHi"></div></div></div>
+
+  <section class="iv-live">
+    <div class="iv-listbox iv-glass">
+      <div id="ivList"><div id="ivListTrack"><div id="ivListHi"></div></div><div class="iv-msg" id="ivListMsg"></div><div class="iv-spin"></div></div>
+      <div class="iv-listpos" id="ivListPos"></div>
+    </div>
+    <div class="iv-pv">
+      <div class="iv-pvbox"><span>OK num canal para assistir aqui</span></div>
+      <div id="ivPvInfo">
+        <div class="iv-pvk"><span id="ivPvKick"></span><em id="ivPvHint"></em></div>
+        <div class="iv-pvt" id="ivPvTitle"></div>
+        <div class="iv-pvn" id="ivPvNow"></div>
+        <div class="iv-bar"><i id="ivPvBar"></i></div>
+        <div class="iv-times" id="ivPvTimes"></div>
+        <div class="iv-epg iv-glass" id="ivEpg"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="iv-grid">
+    <div class="iv-glabel" id="ivGridLabel"></div>
+    <div id="ivGridIn"><div id="ivGridTrack"></div><div class="iv-msg" id="ivGridMsg"></div><div class="iv-spin"></div></div>
+  </section>
+
+  <section class="iv-detail" id="ivDetail">
+    <div id="ivDBack"><img id="ivDBackImg" alt="" decoding="async"></div>
+    <div class="iv-dfade1"></div>
+    <div class="iv-dfade2"></div>
+    <div class="iv-dinfo">
+      <div class="iv-dk" id="ivDKick"></div>
+      <h1 id="ivDTitle"></h1>
+      <div class="iv-dm" id="ivDMeta"></div>
+      <div class="iv-dp" id="ivDPlot"></div>
+      <div id="ivDBtns"></div>
+    </div>
+    <div id="ivDSeasons"><div id="ivDSeasonsIn"></div></div>
+    <div id="ivDEps"><div id="ivDEpsIn"></div></div>
+  </section>
+</div>
+
+<div id="player">
+  <video id="vid" preload="auto"></video>
+  <div class="pl-spin"></div>
+  <div id="plMsg"></div>
+  <div class="pl-mid"><svg width="54" height="54" viewBox="0 0 24 24" fill="#F5F5F7"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></div>
+  <div class="pl-ov">
+    <div class="pl-gt"></div>
+    <div class="pl-gb"></div>
+    <div class="pl-top">
+      <div class="pl-back"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F5F5F7" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+      <div class="pl-tt"><div id="plKick"></div><div id="plTitle"></div></div>
+      <span id="plRes"></span>
+      <span class="pl-live">AO VIVO</span>
+      <span id="plSleep"></span>
+      <span id="plClock"></span>
+    </div>
+    <div class="pl-bot">
+      <div class="pl-bar"><div id="plBuf"></div><div id="plFill"></div><div id="plKnob"><div id="plBub"></div></div></div>
+      <div class="pl-times"><span id="plCur"></span><span id="plBufT"></span><span id="plDur"></span></div>
+      <div id="plHint"></div>
+    </div>
+  </div>
+  <div class="pl-next"><div id="plNextK">PRÓXIMO</div><div id="plNextT"></div></div>
+  <div class="pl-flash" id="plFlash"></div>
+</div>
+
+<div id="chNum">
+  <div class="cn-k">CANAL</div>
+  <div id="chNumD"></div>
+  <div class="cn-c"><span id="chNumLogo"></span><span id="chNumName"></span></div>
+  <div class="cn-bar"><i id="chNumBar"></i></div>
+</div>
+
+<div class="notice" id="sleepWarn">
+  <div class="notice-k"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-3px;margin-right:8px"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z"/></svg>TIMER PARA DORMIR</div>
+  <div class="notice-t" id="sleepWarnT"></div>
+  <div class="notice-h">OK: mais 15 minutos · Voltar: cancelar o timer</div>
+  <div class="notice-bar"><i id="sleepWarnBar"></i></div>
+</div>
+
+<div class="notice" id="remBanner">
+  <div class="notice-k" id="remBannerK"></div>
+  <div class="notice-t" id="remBannerT"></div>
+  <div class="notice-h">OK: assistir · Voltar: fechar</div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="config.js"></script>
+<script src="tvctl.js"></script>
+<script src="sleep.js"></script>
+<script src="reminders.js"></script>
+<script src="apps.js"></script>
+<script src="iptv-core.js"></script>
+<script src="logos/index.js"></script>
+<script src="iptv.js"></script>
+<script src="hls.light.min.js"></script>
+<script src="player.js"></script>
+<script src="menu.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

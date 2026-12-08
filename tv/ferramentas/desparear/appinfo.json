@@ -1,0 +1,13 @@
+{
+  "id": "com.lucas.desparear",
+  "version": "1.0.0",
+  "vendor": "Lucas",
+  "type": "web",
+  "main": "index.html",
+  "title": "Desparear DualSense",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#111113",
+  "resolution": "1920x1080",
+  "requiredPermissions": ["applications.operation"]
+}

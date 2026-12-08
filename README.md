@@ -1,17 +1,6 @@
-# iptv_player
+# Lume IPTV
 
-A new Flutter project.
+- **Raiz:** app Flutter (iPhone, Mac, Windows e Linux).
+- **`tv/`:** launcher "Início" da LG webOS (web app em `tv/launcher/`, ferramenta `tv/tv.js`). Ver `tv/AGENTS.md` e `tv/CHEATSHEET.md`.
 
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+O `tv/config.json` (contas e chaves) e o `tv/launcher/config.js` gerado a partir dele ficam fora do git; partir de `tv/config.example.json`.

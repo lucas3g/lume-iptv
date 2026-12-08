@@ -1,0 +1,21 @@
+{
+  "id": "com.lucas.inicio",
+  "version": "3.0.68",
+  "vendor": "Lucas",
+  "type": "web",
+  "main": "index.html",
+  "title": "Lume",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#0A0A0B",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "requiredPermissions": [
+    "applications.operation"
+  ],
+  "requiredACG": [
+    "application.launcher",
+    "activities"
+  ],
+  "handlesRelaunch": true
+}

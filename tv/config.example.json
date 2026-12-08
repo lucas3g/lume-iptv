@@ -1,0 +1,19 @@
+{
+  "_leia": "Configuração do Início. `node tv.js inicio` copia este arquivo para config.json na primeira vez; edite o config.json e rode de novo.",
+  "_tmdb_key": "Chave grátis em https://www.themoviedb.org/settings/api (o 'API Read Access Token' ou a 'API Key'). Sem ela, tudo funciona menos os destaques e as fotos do protetor de tela.",
+  "tmdb_key": "",
+  "tmdb_region": "BR",
+  "_cidade": "Para o clima e para o tema escuro depois do pôr do sol (graus decimais).",
+  "city": "Ronda Alta",
+  "latitude": -27.76667,
+  "longitude": -52.80194,
+  "currency": "BRL",
+  "screensaver_minutes": 5,
+  "_iptv": "Menu IPTV e player embutido: o launcher se registra no Fun Play com este MAC e usa a playlist que vier. Formato do ao vivo: m3u8 (HLS) ou ts.",
+  "funplay_mac": "f0:86:20:ea:76:fc",
+  "_funplay_playlist": "Linha fixa (Xtream): se preenchida, o launcher ignora o Fun Play e usa direto estas credenciais. Ver ferramentas/FUNPLAY.md.",
+  "funplay_playlist": "",
+  "_funplay_spoof": "Conta vencida: com esta linha aqui, quando a conta do MAC vier sem playlist ou com linha vencida o launcher cadastra um MAC forjado (teste de 30 dias) e cola a linha nele. Vazio desliga o cadastro automático. Ver ferramentas/FUNPLAY.md.",
+  "funplay_spoof_playlist": "",
+  "iptv_live_format": "m3u8"
+}

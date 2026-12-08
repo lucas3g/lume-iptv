@@ -1,0 +1,13 @@
+# Dados pessoais e segredos (ficam só no Mac)
+config.json
+launcher/config.js
+.keyfile*
+apps-antes.txt
+apps-depois.txt
+
+# Gerados / locais
+node_modules/
+logs/
+backup/
+dl/
+dist/
